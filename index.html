@@ -2,45 +2,91 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>geeknees</title>
-<meta name="description" content="geeknees のサイト。エンジニアリング、プロダクト、学び、日々のことを書く「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。">
+<meta name="description" content="geeknees のサイト。「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。">
 <link rel="canonical" href="https://geeknees.com/">
 <meta property="og:title" content="geeknees">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://geeknees.com/">
-<meta property="og:description" content="エンジニアリング、プロダクト、学び、日々のことを書く「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。">
+<meta property="og:image" content="https://geeknees.com/assets/og.jpg">
+<meta property="og:description" content="「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b1020">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/mincho.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script type="module" src="/assets/main.js"></script>
 </head>
 <body>
+<div class="stage" aria-hidden="true"><canvas id="scene"></canvas></div>
+<div id="labels"></div>
+
+<header>
+<a class="home" href="#top">geeknees</a>
+<nav aria-label="ページ内">
+<a href="#nikki">日記</a>
+<a href="#manabi">教科書</a>
+<a href="#experimental">実験</a>
+<a href="#links">リンク</a>
+</nav>
+</header>
+<div class="day" aria-hidden="true"><i></i><span id="clock">05:24</span></div>
+
 <main>
+<section data-chapter id="top" class="hero">
+<div>
 <h1>geeknees</h1>
-<section>
-<h2><a href="https://nikki.geeknees.com/">Web日記（web-nikki）</a></h2>
-<p>エンジニアリング、プロダクト、学び、日々のことを書いています。</p>
+<p>日記と、教科書と、実験の記録を置いています。</p>
+</div>
+</section>
+
+<section data-chapter id="nikki">
+<div>
+<h2><a href="https://nikki.geeknees.com/">Web日記</a></h2>
+<p>エンジニアリング、プロダクト、学び、日々のこと。<span class="scenic">山道の灯りは2015年から書いた<span id="count">46</span>本の記事で、上へ行くほど新しくなります。</span></p>
+<a id="post" href="https://nikki.geeknees.com/archive/"><time></time><b>記事の一覧</b></a>
 <ul>
 <li><a href="https://nikki.geeknees.com/archive/">記事の一覧</a></li>
 <li><a href="https://nikki.geeknees.com/en/" lang="en" hreflang="en">English</a></li>
 <li><a href="https://nikki.geeknees.com/zh/" lang="zh-CN" hreflang="zh-CN">中文</a></li>
 <li><a href="https://nikki.geeknees.com/atom.xml">RSS</a></li>
 </ul>
+</div>
 </section>
-<section>
+
+<section data-chapter id="manabi">
+<div>
 <h2><a href="https://kotowari-modoki.github.io/manabi-commons/">まなびコモンズ</a></h2>
-<p>小中高生のための無料教科書です。</p>
+<p>小中高生のための無料教科書です。<span class="scenic">畑の色が教科を表しています。</span></p>
+<ul>
+<li><a href="https://kotowari-modoki.github.io/manabi-commons/">教科書をひらく</a></li>
+</ul>
+</div>
 </section>
-<section>
-<h2><a href="https://kotowari-modoki.github.io/experimental-commons/">experimental commons</a></h2>
-<p>一つの問いを、三つの分野から考えるデジタルガーデンです。</p>
+
+<section data-chapter id="experimental">
+<div>
+<h2><a href="https://kotowari-modoki.github.io/experimental-commons/" lang="en">experimental commons</a></h2>
+<p>教育研究、組織設計、創作。一つの問いを三つの分野から考えるデジタルガーデンです。実験の途中で考え直したことも残しています。</p>
+<ul>
+<li><a href="https://kotowari-modoki.github.io/experimental-commons/">いま追っている問いを見る</a></li>
+</ul>
+</div>
 </section>
-<footer>
-<a href="https://zenn.dev/geeknees" rel="me">Zenn</a>
-<a href="https://twitter.com/_geeknees" rel="me">Twitter</a>
-<a href="https://github.com/geeknees" rel="me">GitHub</a>
-<a href="https://www.linkedin.com/in/geeknees/" rel="me">LinkedIn</a>
-</footer>
+
+<section data-chapter id="links">
+<div>
+<h2>リンク</h2>
+<ul class="profiles">
+<li><a href="https://zenn.dev/geeknees" rel="me">Zenn</a></li>
+<li><a href="https://twitter.com/_geeknees" rel="me">Twitter</a></li>
+<li><a href="https://github.com/geeknees" rel="me">GitHub</a></li>
+<li><a href="https://www.linkedin.com/in/geeknees/" rel="me">LinkedIn</a></li>
+</ul>
+</div>
+</section>
 </main>
 </body>
 </html>
