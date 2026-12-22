@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://geeknees.com/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://geeknees.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://geeknees.com/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://geeknees.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://geeknees.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://geeknees.com/"/>
+  </url>
+  <url>
+    <loc>https://geeknees.com/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://geeknees.com/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://geeknees.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://geeknees.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://geeknees.com/"/>
+  </url>
+  <url>
+    <loc>https://geeknees.com/zh/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://geeknees.com/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://geeknees.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://geeknees.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://geeknees.com/"/>
+  </url>
 </urlset>

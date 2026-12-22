@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>geeknees</title>
+<meta name="description" content="geeknees 的网站：网络日记、免费教科书 Manabi Commons，以及数字花园 experimental commons。">
+<link rel="canonical" href="https://geeknees.com/zh/">
+<link rel="alternate" hreflang="en" href="https://geeknees.com/">
+<link rel="alternate" hreflang="ja" href="https://geeknees.com/ja/">
+<link rel="alternate" hreflang="zh-CN" href="https://geeknees.com/zh/">
+<link rel="alternate" hreflang="x-default" href="https://geeknees.com/">
+<meta property="og:title" content="geeknees">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://geeknees.com/zh/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://geeknees.com/assets/og-zh.jpg">
+<meta property="og:description" content="geeknees 的网站：网络日记、免费教科书 Manabi Commons，以及数字花园 experimental commons。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/text-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/display-zh.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/assets/main.js"></script>
+<script type="module" src="/assets/sound.js"></script>
+</head>
+<body>
+<div class="stage" aria-hidden="true"><canvas id="scene"></canvas></div>
+<div id="labels"></div>
+
+<header>
+<a class="home" href="#top">geeknees</a>
+<div class="tools">
+<nav aria-label="页内导航">
+<a href="#nikki">日记</a>
+<a href="#manabi">教科书</a>
+<a href="#experimental">实验</a>
+<a href="#links">链接</a>
+</nav>
+<ul class="languages">
+<li><a href="/" lang="en" hreflang="en">English</a></li>
+<li><a href="/ja/" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="/zh/" lang="zh-CN" hreflang="zh-CN" aria-current="page">中文</a></li>
+</ul>
+<button id="sound" type="button" aria-pressed="false" aria-label="音乐" data-on="开" data-off="关" hidden><svg viewBox="0 0 22 16" width="22" height="16" aria-hidden="true"><path d="M1.5 5.5v5h3l4 3.5V2l-4 3.5z"/><path class="wave" d="M12 5.2a4 4 0 0 1 0 5.6M14.8 2.6a7.6 7.6 0 0 1 0 10.8"/><path class="mute" d="M13 5.5l5 5M18 5.5l-5 5"/></svg><span>音乐 <b>关</b></span></button>
+</div>
+</header>
+<div class="day" aria-hidden="true"><i></i><span id="clock">05:24</span></div>
+
+<main>
+<section data-chapter id="top" class="hero on">
+<div>
+<h1>geeknees</h1>
+<p>这里有日记、教科书和实验记录。</p>
+<ul class="languages">
+<li><a href="/" lang="en" hreflang="en">English</a></li>
+<li><a href="/ja/" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="/zh/" lang="zh-CN" hreflang="zh-CN" aria-current="page">中文</a></li>
+</ul>
+</div>
+</section>
+
+<section data-chapter id="nikki">
+<div>
+<h2><a href="https://nikki.geeknees.com/zh/">Web日记</a></h2>
+<p>工程、产品、学习与日常生活。<span class="scenic">山路上的每盏灯都是一篇文章，从 2015 年至今共 <span id="count">46</span> 篇，越往上越新。</span></p>
+<a id="post" href="https://nikki.geeknees.com/zh/archive/"><time></time><b>所有文章</b></a>
+<ul>
+<li><a href="https://nikki.geeknees.com/zh/archive/">所有文章</a></li>
+<li><a href="https://nikki.geeknees.com/zh/atom.xml">RSS</a></li>
+</ul>
+</div>
+</section>
+
+<section data-chapter id="manabi">
+<div>
+<h2><a href="https://kotowari-modoki.github.io/manabi-commons/" hreflang="ja">Manabi Commons</a></h2>
+<p>面向小学生、初中生和高中生的免费教科书，内容为日语。<span class="scenic">每种田地的颜色代表一个科目。</span></p>
+<ul>
+<li><a href="https://kotowari-modoki.github.io/manabi-commons/" hreflang="ja">打开教科书</a></li>
+</ul>
+</div>
+</section>
+
+<section data-chapter id="experimental">
+<div>
+<h2><a href="https://kotowari-modoki.github.io/experimental-commons/" lang="en" hreflang="ja">experimental commons</a></h2>
+<p>从教育研究、组织设计和创作三个领域思考同一个问题的数字花园，也保留了实验途中重新思考的过程。内容为日语。</p>
+<ul>
+<li><a href="https://kotowari-modoki.github.io/experimental-commons/" hreflang="ja">查看正在追问的问题</a></li>
+</ul>
+</div>
+</section>
+
+<section data-chapter id="links">
+<div>
+<h2>链接</h2>
+<ul class="profiles">
+<li><a href="https://github.com/geeknees" rel="me"><b>GitHub</b><span>geeknees</span></a></li>
+<li><a href="https://twitter.com/_geeknees" rel="me"><b>Twitter</b><span>@_geeknees</span></a></li>
+<li><a href="https://www.linkedin.com/in/geeknees/" rel="me"><b>LinkedIn</b><span>geeknees</span></a></li>
+<li><a href="https://zenn.dev/geeknees" rel="me"><b>Zenn</b><span>geeknees</span></a></li>
+</ul>
+</div>
+</section>
+</main>
+</body>
+</html>

@@ -2,23 +2,24 @@
 import * as GLSL from './shaders.js'
 import { HALF } from './world.js'
 
+const LANG = document.documentElement.lang.slice(0, 2)
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://kotowari-modoki.github.io/manabi-commons'
 const SUBJECTS = [
-  { name: '国語', slug: 'japanese', at: [38, -12], color: [196, 176, 84] },
-  { name: '算数・数学', slug: 'math/elementary-math-overview', at: [58, -14], color: [122, 158, 78] },
-  { name: '理科', slug: 'science', at: [70, 2], color: [92, 138, 92] },
-  { name: '社会', slug: 'social', at: [28, 4], color: [184, 132, 74] },
-  { name: '英語', slug: 'english/elementary-foreign-language-summary', at: [48, 5], color: [214, 196, 92] },
-  { name: '音楽', slug: 'music', at: [64, 20], color: [150, 126, 178] },
-  { name: '図工・アート', slug: 'art', at: [33, 20], color: [196, 104, 98] },
-  { name: '家庭科', slug: 'home-economics', at: [49, 26], color: [212, 190, 160] },
-  { name: '体育', slug: 'physical-education', at: [48, -4], color: [138, 170, 64] }
+  { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [38, -12], color: [196, 176, 84] },
+  { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [58, -14], color: [122, 158, 78] },
+  { name: { ja: '理科', en: 'Science', zh: '理科' }, slug: 'science', at: [70, 2], color: [92, 138, 92] },
+  { name: { ja: '社会', en: 'Social studies', zh: '社会' }, slug: 'social', at: [28, 4], color: [184, 132, 74] },
+  { name: { ja: '英語', en: 'English', zh: '英语' }, slug: 'english/elementary-foreign-language-summary', at: [48, 5], color: [214, 196, 92] },
+  { name: { ja: '音楽', en: 'Music', zh: '音乐' }, slug: 'music', at: [64, 20], color: [150, 126, 178] },
+  { name: { ja: '図工・アート', en: 'Art', zh: '美术' }, slug: 'art', at: [33, 20], color: [196, 104, 98] },
+  { name: { ja: '家庭科', en: 'Home economics', zh: '家政' }, slug: 'home-economics', at: [49, 26], color: [212, 190, 160] },
+  { name: { ja: '体育', en: 'PE', zh: '体育' }, slug: 'physical-education', at: [48, -4], color: [138, 170, 64] }
 ]
 const FIELDS_OF_STUDY = [
-  { name: '教育研究', at: [-31, 59] },
-  { name: '組織設計', at: [5, 46] },
-  { name: '創作', at: [14, 67] }
+  { name: { ja: '教育研究', en: 'Education research', zh: '教育研究' }, at: [-31, 59] },
+  { name: { ja: '組織設計', en: 'Organization design', zh: '组织设计' }, at: [5, 46] },
+  { name: { ja: '創作', en: 'Creative work', zh: '创作' }, at: [14, 67] }
 ]
 
 const canvas = document.querySelector('#scene')
@@ -115,12 +116,13 @@ function cameraPath() {
 
 // ---- diary posts ----
 async function loadPosts() {
-  const saved = await fetch('/assets/posts.json').then((r) => r.json())
+  const saved = await fetch(`/assets/posts-${LANG}.json`).then((r) => r.json())
   try {
     // The live index has new posts first; the saved list covers slow or failed loads.
     const text = await fetch(`${DIARY}/llms.txt`, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.text() : ''))
     const found = new Map(saved.map((v) => [v.p.toLowerCase(), v]))
-    for (const [, t, p, d] of text.matchAll(/^- \[(.+?)\]\(https:\/\/nikki\.geeknees\.com(\/posts\/[^)]+)\) \((\d{4}-\d\d-\d\d)/gm)) found.set(p.toLowerCase(), { t, p, d })
+    const prefix = LANG === 'ja' ? '/posts/' : `/${LANG}/posts/`
+    for (const [, t, p, d] of text.matchAll(/^- \[(.+?)\]\(https:\/\/nikki\.geeknees\.com(\/[^)]+)\) \((\d{4}-\d\d-\d\d)/gm)) if (p.startsWith(prefix)) found.set(p.toLowerCase(), { t, p, d })
     return [...found.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))
   } catch {
     return saved
@@ -360,8 +362,8 @@ async function start() {
     if (year !== lastYear && ['2015', '2019', '2023', '2026'].includes(year)) label('year', 1, [world.lanterns[i][0], world.lanterns[i][1] + 1.6, world.lanterns[i][2]], year)
     lastYear = year
   })
-  for (const s of SUBJECTS) label('subject', 2, [s.at[0], heightAt(...s.at) + 3.2, s.at[1]], s.name, `${MANABI}/${s.slug}/`)
-  for (const s of FIELDS_OF_STUDY) label('study', 3, [s.at[0], heightAt(...s.at) + 2.4, s.at[1]], s.name)
+  for (const s of SUBJECTS) label('subject', 2, [s.at[0], heightAt(...s.at) + 3.2, s.at[1]], s.name[LANG], `${MANABI}/${s.slug}/`)
+  for (const s of FIELDS_OF_STUDY) label('study', 3, [s.at[0], heightAt(...s.at) + 2.4, s.at[1]], s.name[LANG])
 
   const card = document.querySelector('#post')
   let chosen = -1
@@ -385,7 +387,7 @@ async function start() {
   let picked = -1
   function pick(e, reach) {
     picked = -1
-    if (Math.abs(position - 1) > 0.35 || !screenLanterns.length || e.target.closest?.('a')) { root.classList.remove('hot'); return }
+    if (Math.abs(position - 1) > 0.35 || !screenLanterns.length || e.target.closest?.('a, button')) { root.classList.remove('hot'); return }
     let best = reach
     screenLanterns.forEach(([x, y], i) => { const d = Math.hypot(x - e.clientX, y - e.clientY); if (d < best) { best = d; picked = i } })
     if (picked >= 0) choose(picked)
@@ -397,7 +399,7 @@ async function start() {
     if (picked >= 0 && matchMedia('(hover: hover)').matches) location.href = DIARY + posts[picked].p
   })
 
-  let screenLanterns = []
+  let screenLanterns = [], shownChapter = -1
   function scrollPosition() {
     const mid = scrollY + innerHeight / 2
     const c = chapters.map((el) => el.offsetTop + el.offsetHeight / 2)
@@ -501,12 +503,13 @@ async function start() {
       const q = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
       return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / q * 0.5 * w + w / 2, ht / 2 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / q * 0.5 * ht, q]
     }
+    const floor = small.matches ? chapters.map((el) => el.firstElementChild.getBoundingClientRect().top - 16) : null
     for (const l of labels) {
       const near = 1 - ease(0.22, 0.42, Math.abs(position - l.chapter))
       let show = near
       if (show > 0) {
         const [x, y, q] = project(l.pos)
-        if (q < 0 || x < (small.matches ? 24 : textEdge) || x > w - (small.matches ? 74 : 150) || y < 70 || y > ht - 40) show = 0
+        if (q < 0 || x < (small.matches ? 24 : textEdge) || x > w - (small.matches ? 74 : 150) || y < 70 || y > (floor ? floor[l.chapter] : ht - 40)) show = 0
         for (let i = 3; i < 24 && show; i++) {
           const f = i / 25, p = l.pos.map((v, k) => mix(v, eye[k], f))
           if (heightAt(p[0], p[2]) > p[1]) show = 0
@@ -523,6 +526,10 @@ async function start() {
     root.style.setProperty('--day', clamp((day.time - 5.4) / 14.8).toFixed(4))
     const now = Math.round(position)
     chapters.forEach((el, i) => el.classList.toggle('on', i === now))
+    if (now !== shownChapter) {
+      shownChapter = now
+      document.querySelectorAll('.languages a').forEach((a) => { a.hash = now ? chapters[now].id : '' })
+    }
     document.querySelectorAll('nav a').forEach((a, i) => a.toggleAttribute('data-on', i + 1 === now))
   }
 
