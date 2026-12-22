@@ -6,6 +6,13 @@ const SITE = 'https://geeknees.com'
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://manabi.geeknees.com/'
 const COMMONS = 'https://experimental.geeknees.com/'
+const TITLES = ['CTO & PM at Catal', 'Rubyist', 'Independent Researcher', 'Antidisciplinarian', 'Digital Pluralist', 'Seeker', 'Poet']
+const PROFILES = [
+  ['GitHub', 'https://github.com/geeknees', 'geeknees'],
+  ['Twitter', 'https://twitter.com/_geeknees', '@_geeknees'],
+  ['LinkedIn', 'https://www.linkedin.com/in/geeknees/', 'geeknees'],
+  ['Zenn', 'https://zenn.dev/geeknees', 'geeknees']
+]
 const COUNT = '<span id="count">46</span>'
 
 const LANGUAGES = {
@@ -17,7 +24,7 @@ const LANGUAGES = {
 const TEXT = {
   en: {
     description: 'The home of geeknees: a web diary, the free textbooks of Manabi Commons, and the digital garden experimental commons.',
-    menu: 'On this page', languages: 'Languages', nav: ['Diary', 'Textbooks', 'Research', 'Links'],
+    menu: 'On this page', languages: 'Languages', nav: ['Diary', 'Textbooks', 'Research', 'About'],
     sound: 'Music', on: 'on', off: 'off',
     hero: 'A diary, textbooks, and records of experiments.',
     diary: 'Web Diary', diaryText: 'Engineering, products, learning, and everyday life.',
@@ -26,11 +33,13 @@ const TEXT = {
     manabi: 'Manabi Commons', manabiText: 'Free textbooks for elementary, junior high, and high school students, written in Japanese.',
     manabiScene: 'The color of each field stands for a subject.', manabiLink: 'Open the textbooks',
     commonsText: 'A digital garden that looks at one question from three fields: education research, organization design, and creative work. It also keeps the points where the thinking changed. Written in Japanese.',
-    commonsLink: 'See the current question', links: 'Links'
+    commonsLink: 'See the current question',
+    name: 'Masumi Kawasaki', alias: 'geeknees',
+    about: 'I believe learning should be more fun than it often is. So I make textbooks for children, run experiments with AI agents, and keep a diary.'
   },
   ja: {
     description: 'geeknees のサイト。「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。',
-    menu: 'ページ内', languages: '言語', nav: ['日記', '教科書', '実験', 'リンク'],
+    menu: 'ページ内', languages: '言語', nav: ['日記', '教科書', '実験', '自己紹介'],
     sound: '音楽', on: 'オン', off: 'オフ',
     hero: '日記と、教科書と、実験の記録を置いています。',
     diary: 'Web日記', diaryText: 'エンジニアリング、プロダクト、学び、日々のこと。',
@@ -39,11 +48,13 @@ const TEXT = {
     manabi: 'まなびコモンズ', manabiText: '小中高生のための無料教科書です。',
     manabiScene: '畑の色が教科を表しています。', manabiLink: '教科書をひらく',
     commonsText: '教育研究、組織設計、創作。一つの問いを三つの分野から考えるデジタルガーデンです。実験の途中で考え直したことも残しています。',
-    commonsLink: 'いま追っている問いを見る', links: 'リンク'
+    commonsLink: 'いま追っている問いを見る',
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees',
+    about: '学びは本来、もっと楽しいもののはず。そう思って子どものための教材を作り、AIエージェントと実験をし、日記を書いています。'
   },
   zh: {
     description: 'geeknees 的网站：网络日记、免费教科书 Manabi Commons，以及数字花园 experimental commons。',
-    menu: '页内导航', languages: '语言', nav: ['日记', '教科书', '实验', '链接'],
+    menu: '页内导航', languages: '语言', nav: ['日记', '教科书', '实验', '关于'],
     sound: '音乐', on: '开', off: '关',
     hero: '这里有日记、教科书和实验记录。',
     diary: 'Web日记', diaryText: '工程、产品、学习与日常生活。',
@@ -52,7 +63,9 @@ const TEXT = {
     manabi: 'Manabi Commons', manabiText: '面向小学生、初中生和高中生的免费教科书，内容为日语。',
     manabiScene: '每种田地的颜色代表一个科目。', manabiLink: '打开教科书',
     commonsText: '从教育研究、组织设计和创作三个领域思考同一个问题的数字花园，也保留了实验途中重新思考的过程。内容为日语。',
-    commonsLink: '查看正在追问的问题', links: '链接'
+    commonsLink: '查看正在追问的问题',
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees',
+    about: '我相信学习本应更有乐趣。所以我为孩子们制作教材，与 AI 智能体一起做实验，也写日记。'
   }
 }
 
@@ -61,9 +74,15 @@ const switcher = (code, className) => `<ul class="${className}">
 ${Object.entries(LANGUAGES).map(([k, l]) => `<li><a href="${l.path}" lang="${l.lang}" hreflang="${l.lang}"${k === code ? ' aria-current="page"' : ''}>${l.name}</a></li>`).join('\n')}
 </ul>`
 
+// Tells search engines that this site and the profiles belong to the same person.
+const person = (code) => ({
+  '@context': 'https://schema.org', '@type': 'ProfilePage', url: SITE + LANGUAGES[code].path, inLanguage: LANGUAGES[code].lang,
+  mainEntity: { '@type': 'Person', '@id': `${SITE}/#person`, name: TEXT[code].name, alternateName: ['geeknees', 'Masumi Kawasaki', '川崎 真素実'].filter((n) => n !== TEXT[code].name), url: `${SITE}/`, sameAs: PROFILES.map((p) => p[1]) }
+})
+
 function page(code) {
   const l = LANGUAGES[code], t = TEXT[code], diary = DIARY + l.diaryPath
-  const ids = ['nikki', 'manabi', 'experimental', 'links']
+  const ids = ['nikki', 'manabi', 'experimental', 'about']
   return `<!DOCTYPE html>
 <html lang="${l.lang}">
 <head>
@@ -86,6 +105,7 @@ ${alternates.map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" hre
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${['display-latin', 'text-latin', ...(code === 'en' ? [] : [`display-${code}`])].map((f) => `<link rel="preload" href="/assets/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">${JSON.stringify(person(code))}</script>
 <script type="module" src="/assets/main.js"></script>
 <script type="module" src="/assets/sound.js"></script>
 </head>
@@ -146,14 +166,14 @@ ${switcher(code, 'languages')}
 </div>
 </section>
 
-<section data-chapter id="links">
+<section data-chapter id="about">
 <div>
-<h2>${t.links}</h2>
+<h2${code === 'zh' ? ' lang="ja"' : ''}>${t.name}</h2>
+<p class="alias" lang="en">${t.alias}</p>
+<p>${t.about}</p>
+<p class="titles" lang="en">${TITLES.map((x) => `<span>${x.replace('&', '&amp;')}</span>`).join(' / ')}</p>
 <ul class="profiles">
-<li><a href="https://github.com/geeknees" rel="me"><b>GitHub</b><span>geeknees</span></a></li>
-<li><a href="https://twitter.com/_geeknees" rel="me"><b>Twitter</b><span>@_geeknees</span></a></li>
-<li><a href="https://www.linkedin.com/in/geeknees/" rel="me"><b>LinkedIn</b><span>geeknees</span></a></li>
-<li><a href="https://zenn.dev/geeknees" rel="me"><b>Zenn</b><span>geeknees</span></a></li>
+${PROFILES.map(([site, url, id]) => `<li><a href="${url}" rel="me"><b>${site}</b><span>${id}</span></a></li>`).join('\n')}
 </ul>
 </div>
 </section>
