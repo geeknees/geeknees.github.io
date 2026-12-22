@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 const SITE = 'https://geeknees.com'
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://kotowari-modoki.github.io/manabi-commons/'
-const COMMONS = 'https://kotowari-modoki.github.io/experimental-commons/'
+const COMMONS = 'https://experimental.geeknees.com/'
 const COUNT = '<span id="count">46</span>'
 
 const LANGUAGES = {
