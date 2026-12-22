@@ -77,6 +77,10 @@ html:lang(zh) h2[lang="ja"] { font-family: "Display JA", "Hiragino Mincho ProN",
 #about h2 { font-size: clamp(2.2rem, 4vw, 3.25rem); }
 #about p { margin: 1rem 0; }
 #about .alias { margin: .5rem 0 1.25rem; }
+.work { display: grid; gap: .1rem; }
+.work li { display: grid; grid-template-columns: 6.5rem 1fr; align-items: baseline; }
+.work b { font-weight: 600; }
+.work a { padding: 0; }
 #about .titles { font-size: .875rem; line-height: 1.8; opacity: .85; }
 .titles span { white-space: nowrap; }
 .profiles { display: block; width: min(22rem, 100%); margin-top: 1.75rem; border-top: 1px solid rgb(246 239 226 / .3); }

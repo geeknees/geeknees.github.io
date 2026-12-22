@@ -6,7 +6,8 @@ const SITE = 'https://geeknees.com'
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://manabi.geeknees.com/'
 const COMMONS = 'https://experimental.geeknees.com/'
-const TITLES = ['CTO & PM at Catal', 'Rubyist', 'Independent Researcher', 'Antidisciplinarian', 'Digital Pluralist', 'Seeker', 'Poet']
+const WORK = [['Catal', 'CTO & PM'], ['nendworks', 'Software development & consulting', 'https://nendworks.com/']]
+const TITLES = ['Rubyist', 'Independent Researcher', 'Antidisciplinarian', 'Digital Pluralist', 'Seeker', 'Poet']
 const PROFILES = [
   ['GitHub', 'https://github.com/geeknees', 'geeknees'],
   ['Twitter', 'https://twitter.com/_geeknees', '@_geeknees'],
@@ -34,8 +35,7 @@ const TEXT = {
     manabiScene: 'The color of each field stands for a subject.', manabiLink: 'Open the textbooks',
     commonsText: 'A digital garden that looks at one question from three fields: education research, organization design, and creative work. It also keeps the points where the thinking changed. Written in Japanese.',
     commonsLink: 'See the current question',
-    name: 'Masumi Kawasaki', alias: 'geeknees',
-    about: 'I believe learning should be more fun than it often is. So I make textbooks for children, run experiments with AI agents, and keep a diary.'
+    name: 'Masumi Kawasaki', alias: 'geeknees'
   },
   ja: {
     description: 'geeknees のサイト。「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。',
@@ -49,8 +49,7 @@ const TEXT = {
     manabiScene: '畑の色が教科を表しています。', manabiLink: '教科書をひらく',
     commonsText: '教育研究、組織設計、創作。一つの問いを三つの分野から考えるデジタルガーデンです。実験の途中で考え直したことも残しています。',
     commonsLink: 'いま追っている問いを見る',
-    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees',
-    about: '学びは本来、もっと楽しいもののはず。そう思って子どものための教材を作り、AIエージェントと実験をし、日記を書いています。'
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees'
   },
   zh: {
     description: 'geeknees 的网站：网络日记、免费教科书 Manabi Commons，以及数字花园 experimental commons。',
@@ -64,8 +63,7 @@ const TEXT = {
     manabiScene: '每种田地的颜色代表一个科目。', manabiLink: '打开教科书',
     commonsText: '从教育研究、组织设计和创作三个领域思考同一个问题的数字花园，也保留了实验途中重新思考的过程。内容为日语。',
     commonsLink: '查看正在追问的问题',
-    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees',
-    about: '我相信学习本应更有乐趣。所以我为孩子们制作教材，与 AI 智能体一起做实验，也写日记。'
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees'
   }
 }
 
@@ -170,8 +168,10 @@ ${switcher(code, 'languages')}
 <div>
 <h2${code === 'zh' ? ' lang="ja"' : ''}>${t.name}</h2>
 <p class="alias" lang="en">${t.alias}</p>
-<p>${t.about}</p>
-<p class="titles" lang="en">${TITLES.map((x) => `<span>${x.replace('&', '&amp;')}</span>`).join(' / ')}</p>
+<ul class="work" lang="en">
+${WORK.map(([name, role, url]) => `<li><b>${url ? `<a href="${url}">${name}</a>` : name}</b> <span>${role.replace('&', '&amp;')}</span></li>`).join('\n')}
+</ul>
+<p class="titles" lang="en">${TITLES.map((x) => `<span>${x}</span>`).join(' / ')}</p>
 <ul class="profiles">
 ${PROFILES.map(([site, url, id]) => `<li><a href="${url}" rel="me"><b>${site}</b><span>${id}</span></a></li>`).join('\n')}
 </ul>
