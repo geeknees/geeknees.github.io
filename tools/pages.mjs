@@ -6,7 +6,7 @@ const SITE = 'https://geeknees.com'
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://manabi.geeknees.com/'
 const COMMONS = 'https://experimental.geeknees.com/'
-const WORK = [['Catal', 'CTO & PM'], ['nendworks', 'Software development & consulting', 'https://nendworks.com/']]
+const WORK = [['Catal', 'CTO & PM'], ['nendworks', 'Software & team development', 'https://nendworks.com/']]
 const TITLES = ['Rubyist', 'Independent Researcher', 'Antidisciplinarian', 'Digital Pluralist', 'Seeker', 'Poet']
 const PROFILES = [
   ['GitHub', 'https://github.com/geeknees', 'geeknees'],
