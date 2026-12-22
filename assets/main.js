@@ -4,7 +4,7 @@ import { HALF } from './world.js'
 
 const LANG = document.documentElement.lang.slice(0, 2)
 const DIARY = 'https://nikki.geeknees.com'
-const MANABI = 'https://kotowari-modoki.github.io/manabi-commons'
+const MANABI = 'https://manabi.geeknees.com'
 const SUBJECTS = [
   { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [38, -12], color: [196, 176, 84] },
   { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [58, -14], color: [122, 158, 78] },
