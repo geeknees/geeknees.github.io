@@ -81,8 +81,9 @@ ${alternates.map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" hre
 <meta property="og:description" content="${t.description}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b1020">
-<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${['display-latin', 'text-latin', ...(code === 'en' ? [] : [`display-${code}`])].map((f) => `<link rel="preload" href="/assets/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/assets/main.js"></script>
