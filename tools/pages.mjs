@@ -22,9 +22,11 @@ const LANGUAGES = {
   zh: { path: '/zh/', name: '中文', lang: 'zh-CN', locale: 'zh_CN', diaryPath: '/zh' }
 }
 
+const TITLE = 'Masumi Kawasaki (geeknees) — A diary, textbooks, and experiments'
+
 const TEXT = {
   en: {
-    description: 'The home of geeknees: a web diary, the free textbooks of Manabi Commons, and the digital garden experimental commons.',
+    description: 'Masumi Kawasaki (geeknees) — Rubyist, independent researcher, poet. CTO &amp; PM at Catal. Software &amp; team development at nendworks. Records of trial and error. I write, then think again. The questions are outgrowing the answers.',
     menu: 'On this page', languages: 'Languages', nav: ['Diary', 'Textbooks', 'Research', 'About'],
     sound: 'Music', on: 'on', off: 'off',
     hero: 'A diary, textbooks, and records of experiments.',
@@ -38,7 +40,7 @@ const TEXT = {
     name: 'Masumi Kawasaki', alias: 'geeknees'
   },
   ja: {
-    description: 'geeknees のサイト。「Web日記（web-nikki）」と、無料教科書「まなびコモンズ」、デジタルガーデン「experimental commons」を公開しています。',
+    description: '川崎 真素実（geeknees）— Rubyist, independent researcher, poet. CTO &amp; PM at Catal. Software &amp; team development at nendworks. 試行錯誤したことの記録。書いては考え直しています。答えより、問いのほうが増えていきます。',
     menu: 'ページ内', languages: '言語', nav: ['日記', '教科書', '実験', '自己紹介'],
     sound: '音楽', on: 'オン', off: 'オフ',
     hero: '日記と、教科書と、実験の記録を置いています。',
@@ -52,7 +54,7 @@ const TEXT = {
     name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees'
   },
   zh: {
-    description: 'geeknees 的网站：网络日记、免费教科书 Manabi Commons，以及数字花园 experimental commons。',
+    description: '川崎 真素実（geeknees）— Rubyist, independent researcher, poet. CTO &amp; PM at Catal. Software &amp; team development at nendworks. 记录反复尝试的过程。边写边重新思考，问题总比答案多。',
     menu: '页内导航', languages: '语言', nav: ['日记', '教科书', '实验', '关于'],
     sound: '音乐', on: '开', off: '关',
     hero: '这里有日记、教科书和实验记录。',
@@ -86,11 +88,11 @@ function page(code) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>geeknees</title>
+<title>${TITLE}</title>
 <meta name="description" content="${t.description}">
 <link rel="canonical" href="${SITE}${l.path}">
 ${alternates.map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${SITE}${path}">`).join('\n')}
-<meta property="og:title" content="geeknees">
+<meta property="og:title" content="${TITLE}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${SITE}${l.path}">
 <meta property="og:locale" content="${l.locale}">
