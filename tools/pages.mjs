@@ -37,7 +37,7 @@ const TEXT = {
     manabiScene: 'The color of each field stands for a subject.', manabiLink: 'Open the textbooks',
     commonsText: 'A digital garden that looks at one question from three fields: education research, organization design, and creative work. It also keeps the points where the thinking changed. Written in Japanese.',
     commonsLink: 'See the current question',
-    name: 'Masumi Kawasaki', alias: 'geeknees'
+    name: 'Masumi Kawasaki', alias: 'geeknees', privacy: 'Analytics and privacy'
   },
   ja: {
     description: '川崎 真素実（geeknees）— Rubyist, independent researcher, poet. CTO &amp; PM at Catal. Software &amp; team development at nendworks. 試行錯誤したことの記録。書いては考え直しています。答えより、問いのほうが増えていきます。',
@@ -51,7 +51,7 @@ const TEXT = {
     manabiScene: '畑の色が教科を表しています。', manabiLink: '教科書をひらく',
     commonsText: '教育研究、組織設計、創作。一つの問いを三つの分野から考えるデジタルガーデンです。実験の途中で考え直したことも残しています。',
     commonsLink: 'いま追っている問いを見る',
-    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees'
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees', privacy: 'アクセス解析について'
   },
   zh: {
     description: '川崎 真素実（geeknees）— Rubyist, independent researcher, poet. CTO &amp; PM at Catal. Software &amp; team development at nendworks. 记录反复尝试的过程。边写边重新思考，问题总比答案多。',
@@ -65,7 +65,7 @@ const TEXT = {
     manabiScene: '每种田地的颜色代表一个科目。', manabiLink: '打开教科书',
     commonsText: '从教育研究、组织设计和创作三个领域思考同一个问题的数字花园，也保留了实验途中重新思考的过程。内容为日语。',
     commonsLink: '查看正在追问的问题',
-    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees'
+    name: '川崎 真素実', alias: 'Masumi Kawasaki / geeknees', privacy: '关于访问统计'
   }
 }
 
@@ -108,6 +108,7 @@ ${['display-latin', 'text-latin', ...(code === 'en' ? [] : [`display-${code}`])]
 <script type="application/ld+json">${JSON.stringify(person(code))}</script>
 <script type="module" src="/assets/main.js"></script>
 <script type="module" src="/assets/sound.js"></script>
+<script defer src="/assets/analytics.js"></script>
 </head>
 <body>
 <div class="stage" aria-hidden="true"><canvas id="scene"></canvas></div>
@@ -177,6 +178,7 @@ ${WORK.map(([name, role, url]) => `<li><b>${url ? `<a href="${url}">${name}</a>`
 <ul class="profiles">
 ${PROFILES.map(([site, url, id]) => `<li><a href="${url}" rel="me"><b>${site}</b><span>${id}</span></a></li>`).join('\n')}
 </ul>
+<p class="privacy"><a href="/privacy/">${t.privacy}</a></p>
 </div>
 </section>
 </main>
