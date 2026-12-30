@@ -39,8 +39,10 @@ float shade(vec3 p, float bias){
 `
 const hash = `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+// Smooth noise from a table. Each texel holds the four corners of its square, so one read is enough.
+uniform sampler2D uGrain;
+float vn(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec4 k = texelFetch(uGrain, ivec2(i) & 255, 0);
+  return mix(mix(k.r, k.g, f.x), mix(k.b, k.a, f.x), f.y); }
 `
 // Slow gusts that travel across the whole landscape in one direction. Needs `hash`.
 const wind = `

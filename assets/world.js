@@ -22,7 +22,8 @@ function rng(seed) {
   }
 }
 
-const lattice = new Float32Array(65536)
+/** 256 x 256 random values from 0 to 1. The shaders read the same table. */
+export const lattice = new Float32Array(65536)
 {
   const r = rng(20150613)
   for (let i = 0; i < 65536; i++) lattice[i] = r()

@@ -1,6 +1,6 @@
 // ABOUTME: Renders the landscape with WebGL2 and ties the camera, time of day, and labels to scrolling.
 import * as GLSL from './shaders.js'
-import { HALF, TERRACE } from './world.js'
+import { HALF, TERRACE, lattice } from './world.js'
 import { sampleCamera, cameraPath, restingCamera, portraitOf, pullOf, lensScale } from './camera.js'
 import { MOON, poleHeight, skyMatrix } from './sky.js'
 import { models } from './models.js'
@@ -201,6 +201,9 @@ async function start() {
     uGround: texture(gl.R16F, patch.n, patch.n, gl.RED, gl.FLOAT, patch.h), uArea: [fieldX, fieldZ, TERRACE.half],
     uNormal: bytes(patch.n, patch.normal), uMask: bytes(patch.n, patch.mask), uPaint: bytes(patch.n, patch.paint), uPlot: bytes(patch.n, patch.plot), uGrid: patch.n
   }
+  const grain = new Uint8Array(65536 * 4)
+  for (let y = 0, k = 0; y < 256; y++) for (let x = 0; x < 256; x++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) grain[k++] = lattice[((y + b) & 255) * 256 + ((x + a) & 255)] * 255
+  T.uGrain = texture(gl.RGBA8, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, grain, gl.NEAREST)
   T.uNoise = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_3D, T.uNoise)
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, clouds.s, clouds.s, clouds.s, 0, gl.RED, gl.UNSIGNED_BYTE, clouds.data)
@@ -298,7 +301,7 @@ async function start() {
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
 
   const colorFormat = hdr ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]
-  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const samples = Math.min(2, gl.getParameter(gl.MAX_SAMPLES))
   let F = null, quality = phone ? 1.35 : 1.5
   function target(w, ht, depth) {
     const t = texture(colorFormat[0], w, ht, colorFormat[1], colorFormat[2], null), fb = gl.createFramebuffer()
@@ -377,6 +380,7 @@ async function start() {
   // ---- input ----
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 }
   addEventListener('pointermove', (e) => {
+    busyUntil = performance.now() + 300
     if (e.pointerType === 'mouse') { pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1 }
     pick(e, 44)
   }, { passive: true })
@@ -405,7 +409,7 @@ async function start() {
   }
 
   // ---- frame ----
-  let position = scrollPosition(), clock = 0, last = 0, frame = 0, slow = 0, born = 0, shadowKey = ''
+  let position = scrollPosition(), clock = 0, last = 0, frame = 0, slow = 0, skipped = false, busyUntil = 0, born = 0, shadowKey = ''
   const clockEl = document.querySelector('#clock')
   const near = 1, farPlane = 480
   let shift = small.matches ? [0, 0.3] : [0.24, 0]
@@ -420,8 +424,8 @@ async function start() {
 
   function draw(now) {
     const dt = Math.min(0.1, (now - last) / 1000 || 0.016)
-    if (last && !calm.matches) adapt(now - last)
-    last = now
+    if (last && !calm.matches) adapt(now - last, skipped)
+    last = now; skipped = false
     if (!born) born = now
     clock += calm.matches ? 0 : dt
     const goal = scrollPosition()
@@ -430,7 +434,8 @@ async function start() {
     resize()
     const aspect = F.w / F.h, portrait = portraitOf(aspect)
     const day = sampleDay(position), cam = sampleCamera(position, portrait)
-    pointer.sx = mix(pointer.sx, pointer.x, 0.04); pointer.sy = mix(pointer.sy, pointer.y, 0.04)
+    const follow = 1 - Math.exp(-dt * 2.45)
+    pointer.sx = mix(pointer.sx, pointer.x, follow); pointer.sy = mix(pointer.sy, pointer.y, follow)
     const intro = calm.matches ? 1 : 1 - Math.pow(1 - clamp((now - born) / 5200), 3)
     const away = sub(cam.eye, cam.at), side = norm(cross([0, 1, 0], away))
     const pull = pullOf(portrait)
@@ -468,10 +473,11 @@ async function start() {
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.ms); gl.viewport(0, 0, F.w, F.h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    use(P.terrain, U); grounded(terrain); use(P.field, { ...U, ...fine }); grounded(field)
+    // Things that hide the ground come first, so the costly ground is shaded only where it shows.
     for (const [kind, m, own] of O) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     move()
     for (const { own, m } of movers) { use(P.object, { ...U, ...own, uKind: 3 }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+    use(P.field, { ...U, ...fine }); grounded(field); use(P.terrain, U); grounded(terrain)
     if (position < 3.6) { use(P.bird, U); gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 6 * 26) }
     gl.depthFunc(gl.LEQUAL); use(P.sky, U); quad(); gl.depthFunc(gl.LESS)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.resolve)
@@ -542,18 +548,27 @@ async function start() {
     document.querySelectorAll('nav a').forEach((a, i) => a.toggleAttribute('data-on', i + 1 === now))
   }
 
-  // Lower the resolution if frames keep taking too long.
-  function adapt(ms) {
+  // While nobody scrolls or points and the camera has settled, only the slow wind moves, and 30 frames a second are enough.
+  const PACE = 30
+  const resting = (now) => now > busyUntil && now - born > 5600 && position === scrollPosition() && Math.hypot(pointer.x - pointer.sx, pointer.y - pointer.sy) < 0.004
+
+  // Lower the resolution if frames keep taking too long. `paced` marks a frame that waited on purpose.
+  function adapt(ms, paced) {
     if (document.hidden || ms > 250) return
-    slow = ms > 26 ? slow + 1 : Math.max(0, slow - 0.5)
+    slow = ms > (paced ? 45 : 26) ? slow + 1 : Math.max(0, slow - 0.5)
     if (slow > 45 && quality > 0.7) { quality = Math.max(0.7, quality * 0.8); slow = 0 }
   }
 
   let raf = 0
-  const loop = (now) => { draw(now); raf = calm.matches ? 0 : requestAnimationFrame(loop) }
+  const loop = (now) => {
+    // The first frame after a pause is always drawn. The margin keeps 60, 120, and 144 Hz screens near 30.
+    if (last && now - last < PACE && resting(now)) skipped = true
+    else draw(now)
+    raf = calm.matches ? 0 : requestAnimationFrame(loop)
+  }
   const wake = () => { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(loop) } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0 } else wake() })
-  addEventListener('scroll', wake, { passive: true })
+  addEventListener('scroll', () => { busyUntil = performance.now() + 300; wake() }, { passive: true })
   addEventListener('resize', wake)
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = -1; root.classList.add('flat'); root.classList.remove('ready') })
   wake()
