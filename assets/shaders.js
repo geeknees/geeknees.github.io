@@ -231,7 +231,7 @@ void main(){
       c = mix(c, vec3(.07, .085, .03), smoothstep(.6, .95, n.y) * .6 * smoothstep(40., 26., vP.y));
     }
     if (vK.x > 18.5 && vK.x < 19.5) c *= .6 + .8 * vn(vec2(atan(vN.z, vN.x) * 7., vP.y * .7));
-    if (vK.x > 20.5) c *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 4.5);
+    if (vK.x > 20.5 && vK.x < 21.5) c *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 4.5);
   }
   float ndl = dot(n, uSun), sh = shade(vP + n * .08, .0014);
   float wrap = uKind == 0 ? max(ndl * .75 + .25, 0.) : max(ndl, 0.);
@@ -274,8 +274,9 @@ void main(){
     vec3 st = step(.9, h) * smoothstep(.09, .0, r) * mix(vec3(.75, .85, 1.), vec3(1., .85, .7), h21(id + 3.)) * tw * (.4 + 2.4 * pow(h21(id + 21.), 5.) * (1. - .8 * north));
     if (north > 0.) {
       for (int i = 0; i < 5; i++) { float a = length(k - CAS[i].xyz); st += vec3(.9, .94, 1.) * exp(-a * a / 1.7e-6) * 1.5 * CAS[i].w * (.9 + .1 * sin(uTime * 1.7 + float(i) * 2.)); }
-      float a = length(k - vec3(0., 1., 0.)); st *= smoothstep(.02, .05, a);
-      st += vec3(1., .97, .88) * (exp(-a * a / 2.2e-6) * 2.5 + exp(-a * a / 3e-5) * .05) * (.96 + .04 * sin(uTime * .9));
+      float a = length(k - vec3(0., 1., 0.)); st *= smoothstep(.006, .012, a);
+      // Kept under the bloom threshold, so it has no halo.
+      st += vec3(1., .98, .93) * exp(-a * a / 1.7e-6) * .95 * (.96 + .04 * sin(uTime * .9));
     }
     float band = exp(-pow(dot(k, vec3(-.8677, .4560, -.1981)) * 3.4, 2.));
     c += band * vec3(.028, .034, .055) * uStars * (.5 + vn(k.xz * 7. + k.y * 5.) * vn(k.xy * 15. + 9.) * 2.2);

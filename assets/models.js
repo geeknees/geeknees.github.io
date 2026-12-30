@@ -9,12 +9,13 @@ const TAU = Math.PI * 2
 /** Colors by tag. The first four are the walls, roofs, stone, and lit windows of the houses. */
 export const TAG = {
   wall: 0, roof: 1, stone: 2, lit: 3, vermilion: 4, wood: 5, rope: 6, paper: 7, rock: 8, white: 9, black: 10,
-  fox: 11, deer: 12, tanuki: 13, red: 14, robe: 15, rabbit: 16, green: 17, copper: 18, bark: 19, beak: 20, foliage: 21
+  fox: 11, deer: 12, tanuki: 13, red: 14, robe: 15, rabbit: 16, green: 17, copper: 18, bark: 19, beak: 20, foliage: 21, wolf: 22, wolfDark: 23, wolfPale: 24
 }
 export const PALETTE = [
   [0.42, 0.38, 0.31], [0.085, 0.08, 0.085], [0.3, 0.28, 0.25], [0.5, 0.4, 0.25], [0.36, 0.062, 0.028], [0.17, 0.105, 0.06], [0.5, 0.39, 0.19], [0.78, 0.76, 0.7],
   [0.185, 0.17, 0.152], [0.74, 0.74, 0.72], [0.03, 0.03, 0.035], [0.44, 0.17, 0.045], [0.27, 0.145, 0.065], [0.15, 0.115, 0.08], [0.46, 0.06, 0.035], [0.52, 0.46, 0.33],
-  [0.33, 0.25, 0.17], [0.03, 0.12, 0.07], [0.12, 0.2, 0.16], [0.13, 0.075, 0.045], [0.5, 0.34, 0.08], [0.035, 0.07, 0.03]
+  [0.33, 0.25, 0.17], [0.03, 0.12, 0.07], [0.12, 0.2, 0.16], [0.13, 0.075, 0.045], [0.5, 0.34, 0.08], [0.035, 0.07, 0.03],
+  [0.2, 0.165, 0.12], [0.085, 0.072, 0.058], [0.34, 0.29, 0.22]
 ]
 export const HEAD = 32, LEG_A = 64, LEG_B = 96, WING = 128
 
@@ -253,6 +254,15 @@ function animals() {
   ball(fox, [0, 0.52, 0.29], [0.075, 0.068, 0.085], TAG.fox + HEAD, 7, 5); limb(fox, [0, 0.5, 0.33], [0, 0.48, 0.47], 0.042, 0.012, TAG.white + HEAD, 5)
   for (const s of [-1, 1]) limb(fox, [s * 0.045, 0.56, 0.27], [s * 0.06, 0.68, 0.26], 0.032, 0.003, TAG.fox + HEAD, 4)
 
+  // Japanese wolf: the build of a medium dog, with short legs and ears, a dark back, and a hanging tail of even thickness.
+  const wolf = []
+  ball(wolf, [0, 0.47, -0.04], [0.115, 0.13, 0.33], TAG.wolf, 8, 6); ball(wolf, [0, 0.47, 0.18], [0.12, 0.155, 0.16], TAG.wolf, 8, 6); ball(wolf, [0, 0.535, -0.05], [0.085, 0.085, 0.31], TAG.wolfDark, 7, 5)
+  ball(wolf, [0, 0.4, 0.22], [0.075, 0.1, 0.12], TAG.wolfPale, 6, 4); four(wolf, 0.068, 0.2, -0.24, 0.38, 0.03, TAG.wolf)
+  limb(wolf, [0, 0.52, -0.31], [0, 0.32, -0.43], 0.046, 0.05, TAG.wolf + WING, 6); limb(wolf, [0, 0.32, -0.43], [0, 0.17, -0.44], 0.05, 0.043, TAG.wolfDark + WING, 6); ball(wolf, [0, 0.17, -0.44], [0.043, 0.03, 0.043], TAG.wolfDark + WING, 6, 4)
+  limb(wolf, [0, 0.52, 0.24], [0, 0.68, 0.36], 0.105, 0.075, TAG.wolf + HEAD, 7); ball(wolf, [0, 0.7, 0.39], [0.08, 0.075, 0.095], TAG.wolf + HEAD, 7, 5)
+  limb(wolf, [0, 0.685, 0.44], [0, 0.665, 0.57], 0.048, 0.03, TAG.wolfPale + HEAD, 6); ball(wolf, [0, 0.672, 0.575], [0.02, 0.017, 0.017], TAG.black + HEAD, 5, 3)
+  for (const s of [-1, 1]) limb(wolf, [s * 0.048, 0.745, 0.36], [s * 0.056, 0.82, 0.355], 0.028, 0.005, TAG.wolfDark + HEAD, 4)
+
   const tanuki = []
   ball(tanuki, [0, 0.28, 0], [0.13, 0.14, 0.23], TAG.tanuki); four(tanuki, 0.075, 0.13, -0.13, 0.19, 0.03, TAG.black); ball(tanuki, [0, 0.26, -0.29], [0.07, 0.07, 0.13], TAG.tanuki + WING, 6, 5)
   ball(tanuki, [0, 0.38, 0.25], [0.1, 0.085, 0.09], TAG.rabbit + HEAD, 7, 5); limb(tanuki, [0, 0.35, 0.31], [0, 0.34, 0.4], 0.04, 0.018, TAG.rabbit + HEAD, 5)
@@ -281,7 +291,7 @@ function animals() {
   limb(boat, [0.12, 0.2, -0.95], [-0.08, 0.3, 1.1], 0.018, 0.014, TAG.rope + HEAD, 4)
   return {
     heron: { mesh: heron, pivot: [0.56, 0.1, 0.4] }, deer: { mesh: deer, pivot: [0.68, 0.24, 0.52] }, fox: { mesh: fox, pivot: [0.42, 0.18, 0.3] },
-    tanuki: { mesh: tanuki, pivot: [0.32, 0.16, 0.19] }, rabbit: { mesh: rabbit, pivot: [0.26, 0.06, 0.1] }, duck: { mesh: duck, pivot: [0.12, 0.17, 0] }, boat: { mesh: boat, pivot: [0, 0, 0] }
+    wolf: { mesh: wolf, pivot: [0.52, 0.24, 0.38] }, tanuki: { mesh: tanuki, pivot: [0.32, 0.16, 0.19] }, rabbit: { mesh: rabbit, pivot: [0.26, 0.06, 0.1] }, duck: { mesh: duck, pivot: [0.12, 0.17, 0] }, boat: { mesh: boat, pivot: [0, 0, 0] }
   }
 }
 

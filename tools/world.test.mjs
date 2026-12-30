@@ -11,7 +11,8 @@ import { models, PALETTE } from '../assets/models.js'
 
 const main = readFileSync(new URL('../assets/main.js', import.meta.url), 'utf8')
 // The subjects live in the page script, so read their places from there.
-const subjects = [...main.matchAll(/slug: '[^']+', at: \[([-\d]+), ([-\d]+)\], color: \[(\d+), (\d+), (\d+)\]/g)].map(([, x, z, ...c]) => ({ at: [+x, +z], color: c.map(Number) }))
+const subjects = [...main.matchAll(/slug: '[^']+', at: \[([-\d]+), ([-\d]+)\],(?: sign: \[([-.\d]+), ([-.\d]+)\],)? color: \[(\d+), (\d+), (\d+)\]/g)]
+  .map(([, x, z, u, v, ...c]) => ({ at: [+x, +z], ...(u && { sign: [+u, +v] }), color: c.map(Number) }))
 const views = [[1, 1.6], [1, 0.46], [2, 1.6], [3, 1.6], [4, 1.6]].map(([p, aspect]) => restingCamera(p, aspect).eye)
 const options = { size: 512, patch: 240, trees: 6000, posts: 46, subjects, clear: cameraPath(), views }
 const world = buildWorld(options)
@@ -30,6 +31,20 @@ test('all nine subjects have fields of their own', () => {
   const count = new Array(9).fill(0)
   for (const s of world.patch.subject) if (s >= 0) count[s]++
   assert.ok(Math.min(...count) > 60, String(count))
+})
+
+test('every label stands in a field of its own subject, inside the frame on wide screens', () => {
+  const { patch, signs } = world
+  signs.forEach(([x, z], i) => {
+    const k = Math.round((z - 8 + 37) / 74 * (patch.n - 1)) * patch.n + Math.round((x - 48 + 37) / 74 * (patch.n - 1))
+    assert.equal(patch.subject[k], i)
+    for (const [w, h, text] of [[1280, 657, 480], [1280, 800, 480], [1440, 900, 488], [1920, 1080, 496]]) {
+      const { eye, at, lens } = restingCamera(2, w / h), y = world.groundAt(x, z) + 3.2
+      const [sx, sy] = onScreen([x - eye[0], y - eye[1], z - eye[2]], eye, at, lensScale(lens, w / h), [0.22, 0])
+      const px = (sx + 1) * w / 2, py = (1 - sy) * h / 2
+      assert.ok(px > text + 20 && px < w - 170 && py > 74 && py < h - 40, `${i} at ${w}x${h}: ${px} ${py}`)
+    }
+  })
 })
 
 test('rice, flooded fields, and ponds all appear', () => {
@@ -88,6 +103,24 @@ test('the tengu, shrine, gate, and great cedar are on the mountain and hide no l
     const dx = eye[0] - x, dz = eye[2] - z, l = Math.hypot(dx, dz), t = ((o[0] - x) * dx + (o[2] - z) * dz) / l
     const side = Math.abs((o[0] - x) * dz - (o[2] - z) * dx) / l
     if (t > 0 && side < r) assert.ok(o[1] + tall < y + 0.6 + (eye[1] - y) * t / l)
+  }
+})
+
+test('one wolf stands on the mountain, apart from the tengu, against the sky by day and by night', () => {
+  const wolves = world.life.animals.filter((a) => a.kind === 'wolf')
+  assert.equal(wolves.length, 1)
+  const [x, y, z] = wolves[0].from, { crag, torii, sugi, rocks } = world.sacred
+  assert.ok(Math.hypot(x - MOUNTAIN[0], z - MOUNTAIN[1]) < 32 && y > 14)
+  assert.ok([crag, torii, sugi].every((o) => flat(o, [x, y, z]) > 7) && rocks.every((o) => flat(o, [x, y, z]) > 1.2))
+  assert.ok(trees.every((t) => flat(t, [x, y, z]) > 1.9))
+  assert.deepEqual([0, 40].map((t) => pose(wolves[0], t)).map((p) => [p.x, p.z]), [[x, z], [x, z]])
+  for (const eye of [views[0], views[4]]) for (let f = 0.3; f < 2; f += 0.01) {
+    const X = eye[0] + (x - eye[0]) * f, Z = eye[2] + (z - eye[2]) * f
+    if (Math.abs(f - 1) > 0.03 && Math.abs(X) < 158 && Math.abs(Z) < 158) assert.ok(world.groundAt(X, Z) < eye[1] + (y + 0.45 - eye[1]) * f, `f ${f}`)
+  }
+  for (const [lx, ly, lz] of world.lanterns) {
+    const eye = views[0], t = (z - lz) / (eye[2] - lz)
+    if (t > 0 && Math.abs(lx + (eye[0] - lx) * t - x) < 0.8) assert.ok(y + 1 < ly + 0.6 + (eye[1] - ly) * t)
   }
 })
 

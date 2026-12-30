@@ -9,14 +9,15 @@ import { pose, boatPose } from './life.js'
 const LANG = document.documentElement.lang.slice(0, 2)
 const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://manabi.geeknees.com'
+// `at` decides which fields a subject gets. `sign` moves its label to one of them that stays on screen.
 const SUBJECTS = [
-  { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [38, -12], color: [196, 176, 84] },
-  { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [58, -14], color: [122, 158, 78] },
-  { name: { ja: '理科', en: 'Science', zh: '理科' }, slug: 'science', at: [70, 2], color: [92, 138, 92] },
-  { name: { ja: '社会', en: 'Social studies', zh: '社会' }, slug: 'social', at: [28, 4], color: [184, 132, 74] },
+  { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [38, -12], sign: [35.5, -3.8], color: [196, 176, 84] },
+  { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [58, -14], sign: [53, -9], color: [122, 158, 78] },
+  { name: { ja: '理科', en: 'Science', zh: '理科' }, slug: 'science', at: [70, 2], sign: [62.7, 10], color: [92, 138, 92] },
+  { name: { ja: '社会', en: 'Social studies', zh: '社会' }, slug: 'social', at: [28, 4], sign: [39, 3.3], color: [184, 132, 74] },
   { name: { ja: '英語', en: 'English', zh: '英语' }, slug: 'english/elementary-foreign-language-summary', at: [48, 5], color: [214, 196, 92] },
   { name: { ja: '音楽', en: 'Music', zh: '音乐' }, slug: 'music', at: [64, 20], color: [150, 126, 178] },
-  { name: { ja: '図工・アート', en: 'Art', zh: '美术' }, slug: 'art', at: [33, 20], color: [196, 104, 98] },
+  { name: { ja: '図工・アート', en: 'Art', zh: '美术' }, slug: 'art', at: [33, 20], sign: [42, 15.4], color: [196, 104, 98] },
   { name: { ja: '家庭科', en: 'Home economics', zh: '家政' }, slug: 'home-economics', at: [49, 26], color: [212, 190, 160] },
   { name: { ja: '体育', en: 'PE', zh: '体育' }, slug: 'physical-education', at: [48, -4], color: [138, 170, 64] }
 ]
@@ -261,7 +262,9 @@ async function start() {
     [1, instanced(shape.torii, one(sacred.torii, sacred.torii[3], 1.05))],
     [1, instanced(shape.shrine, one(sacred.shrine, 0.35, 1.15))],
     [1, instanced(shape.sugi, one(sacred.sugi, 0.4))],
-    [1, instanced(shape.crag, one(sacred.crag, 0.3))]
+    [1, instanced(shape.crag, one(sacred.crag, 0.3))],
+    // The same rock, flattened into the wolf's ledge.
+    [1, instanced(shape.crag, [sacred.ledge[0] - 0.2, sacred.ledge[1] - 0.9, sacred.ledge[2], 0, 0.9, 0.3, 0.75, 0])]
   ]
   // Moving things: poses are written into the buffer on every frame.
   const top = sacred.crag
@@ -275,7 +278,7 @@ async function start() {
       const put = (i, p, y, scale) => m.data.set([p.x, y, p.z, p.yaw, scale, p.pitch, p.look, p.leg || 0], i * 8)
       if (kind === 'boat') { const p = boatPose(life.boat, clock); put(0, p, p.y, 1.05) }
       else if (kind === 'tengu') put(0, { x: top[0] + 0.23, z: top[2] - 0.07, yaw: 0.5, pitch: 0.04 * Math.sin(clock * 0.5), look: 0.5 * Math.sin(clock * 0.13) }, top[1] + 3.02, 1.25)
-      else list.forEach((a, i) => { const p = pose(a, clock); put(i, p, kind === 'duck' ? a.from[1] + 0.015 * Math.sin(clock * 1.1 + i) : heightAt(p.x, p.z) - 0.02, a.scale) })
+      else list.forEach((a, i) => { const p = pose(a, clock); put(i, p, kind === 'duck' ? a.from[1] + 0.015 * Math.sin(clock * 1.1 + i) : kind === 'wolf' ? a.from[1] - 0.01 : heightAt(p.x, p.z) - 0.02, a.scale) })
       gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer)
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data)
     }
@@ -355,7 +358,7 @@ async function start() {
     if (year !== lastYear && ['2015', '2019', '2023', '2026'].includes(year)) label('year', 1, [world.lanterns[i][0], world.lanterns[i][1] + 1.6, world.lanterns[i][2]], year)
     lastYear = year
   })
-  for (const s of SUBJECTS) label('subject', 2, [s.at[0], heightAt(...s.at) + 3.2, s.at[1]], s.name[LANG], `${MANABI}/${s.slug}/`)
+  SUBJECTS.forEach((s, i) => label('subject', 2, [world.signs[i][0], heightAt(...world.signs[i]) + 3.2, world.signs[i][1]], s.name[LANG], `${MANABI}/${s.slug}/`))
   for (const s of FIELDS_OF_STUDY) label('study', 3, [s.at[0], heightAt(...s.at) + 2.4, s.at[1]], s.name[LANG])
 
   const card = document.querySelector('#post')
@@ -511,6 +514,11 @@ async function start() {
       if (show > 0) {
         const [x, y, q] = project(l.pos)
         if (q < 0 || x < (small.matches ? 24 : textEdge) || x > w - (small.matches ? 74 : 150) || y < 70 || y > (floor ? floor[l.chapter] : ht - 40)) show = 0
+        if (floor && show) {
+          // On narrow screens the whole word must fit, and keep clear of the clock.
+          const end = x + l.el.scrollWidth, time = clockEl.getBoundingClientRect()
+          if (end > w - 6 || (end > time.left - 6 && y > time.top - 8 && y - 46 < time.bottom + 8)) show = 0
+        }
         for (let i = 3; i < 24 && show; i++) {
           const f = i / 25, p = l.pos.map((v, k) => mix(v, eye[k], f))
           if (heightAt(p[0], p[2]) > p[1]) show = 0

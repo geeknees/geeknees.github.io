@@ -15,6 +15,8 @@ export function pose(animal, clock) {
     const a = u * Math.PI * 2 + seed * 6.28, r = Math.max(0.3, reach * 0.4)
     return { x: from[0] + Math.cos(a) * r, z: from[2] + Math.sin(a) * r * 0.7, yaw: Math.atan2(-Math.sin(a), Math.cos(a) * 0.7), pitch: 0.1 * Math.sin(t * 1.3), look: glance * 0.6, leg: 0 }
   }
+  // The wolf stands on its ledge, looks into the distance, and slowly turns its head.
+  if (kind === 'wolf') return { x: from[0], z: from[2], yaw: 1.3, pitch: -0.06 + 0.03 * Math.sin(t * 0.4), look: 0.55 * Math.sin(t * 0.16) * Math.sin(t * 0.07 + 1), leg: 0 }
   if (reach < 0.1) {
     // A heron waits, and now and then bends to look into the water.
     const bend = smooth(0.55, 0.62, u) * (1 - smooth(0.8, 0.88, u))

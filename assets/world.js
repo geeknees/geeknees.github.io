@@ -302,8 +302,13 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     trees.push(x, y - 0.1, z, 0.7 + r() * 0.75, r(), kind)
   }
 
+  // Chosen last, in a place the trees and rocks left free.
+  const ledge = wolfLedge(land, sacred, Array.from({ length: trees.length / 6 }, (_, i) => trees.slice(i * 6, i * 6 + 6)))
+  sacred.ledge = ledge
+  life.animals.push({ kind: 'wolf', from: ledge, to: ledge, scale: 1.05, period: 60, seed: 0.4 })
+
   return {
-    n, h, normal, mask, patch, groundAt, heightAt, lanterns, houses, sacred, life, trailLine, river, trail, farmed,
+    n, h, normal, mask, patch, groundAt, heightAt, lanterns, houses, sacred, life, signs: signposts(patch, subjects), trailLine, river, trail, farmed,
     trees: new Float32Array(trees), drape: cloudDrape(h, n), riverLines, fbm
   }
 }
@@ -446,6 +451,20 @@ function terracePatch({ m, n, h, mask, farmed, fields, subjects }) {
   return { n: m, h: height, normal: surface(height, m, cell), mask: cover, paint, plot, subject, heightAt }
 }
 
+/** Where each subject's label stands: the point in its own fields nearest to the wished-for one. */
+function signposts({ n, subject, plot }, subjects) {
+  const { at: [cx, cz], half } = TERRACE, cell = 2 * half / (n - 1)
+  return subjects.map(({ at, sign = at }, i) => {
+    let best = 1e9, spot = at
+    for (let k = 0; k < n * n; k++) {
+      if (subject[k] !== i || plot[k * 4 + 1] < 45) continue
+      const x = cx - half + k % n * cell, z = cz - half + Math.floor(k / n) * cell, d = Math.hypot(x - sign[0], z - sign[1])
+      if (d < best) { best = d; spot = [x, z] }
+    }
+    return spot
+  })
+}
+
 // ---- trees ----
 export const SPECIES = ['conifer', 'cedar', 'broadleaf', 'persimmon', 'willow', 'pine']
 function species({ x, z, y, up, shore, nearHouse, open, chance }) {
@@ -459,12 +478,10 @@ function species({ x, z, y, up, shore, nearHouse, open, chance }) {
 }
 
 // ---- the mountain of the diary ----
-/** Rocks, a great cedar with a sacred rope, a gate, a small shrine, and the crag where the tengu stands. */
-function sacredMountain({ groundAt, up, trail, lanterns, trailLine, clear, views }) {
-  const r = rng(1013)
+/** Would something of a radius and height at x, z hide a lantern from the diary camera? */
+function hider({ groundAt, lanterns, views }) {
   const eyes = views.slice(0, 2)
-  // Would something of this radius and height hide a lantern from the diary camera?
-  const hides = (x, z, radius, tall) => {
+  return (x, z, radius, tall) => {
     const y = groundAt(x, z)
     return eyes.some((eye) => lanterns.some(([lx, ly, lz]) => {
       const dx = eye[0] - lx, dz = eye[2] - lz, l = Math.hypot(dx, dz), t = ((x - lx) * dx + (z - lz) * dz) / l
@@ -473,6 +490,12 @@ function sacredMountain({ groundAt, up, trail, lanterns, trailLine, clear, views
       return side < radius + 0.35 && y + tall > sight - 0.5
     }))
   }
+}
+
+/** Rocks, a great cedar with a sacred rope, a gate, a small shrine, and the crag where the tengu stands. */
+function sacredMountain({ groundAt, up, trail, lanterns, trailLine, clear, views }) {
+  const r = rng(1013)
+  const hides = hider({ groundAt, lanterns, views })
   // The nearest free place to a wished-for one.
   const find = (wish, radius, tall, ok) => {
     for (let d = 0; d < 26; d += 0.5) for (let a = 0; a < 24; a++) {
@@ -506,6 +529,34 @@ function sacredMountain({ groundAt, up, trail, lanterns, trailLine, clear, views
     rocks.push([x, Math.min(y, low + s * 0.3) - s * 0.3, z, r() * 6.283, s * (0.8 + r() * 0.5), s * (0.8 + r() * 0.9), s * (0.8 + r() * 0.5), r()])
   }
   return { sugi, shrine, crag, torii, rocks }
+}
+
+/** A ledge for the wolf on the right-hand ridge, with only sky behind it in the diary scene and in the night scene. */
+function wolfLedge(land, { sugi, torii, crag, shrine, rocks }, trees) {
+  const { groundAt, trail, views } = land, hides = hider(land), wish = [-26, -48], eyes = [views[0], views[4]].filter(Boolean)
+  const onSkyline = (eye, x, y, z) => {
+    for (let f = 0.3; f < 2.4; f += 0.012) {
+      if (Math.abs(f - 1) < 0.02) continue
+      const X = mix(eye[0], x, f), Z = mix(eye[2], z, f)
+      if (Math.max(Math.abs(X), Math.abs(Z)) > HALF - 2) break
+      if (groundAt(X, Z) > mix(eye[1], y, f)) return false
+    }
+    return true
+  }
+  // A tree in front of the wolf or close behind it would blur its outline.
+  const overlaps = (eye, x, z, t) => {
+    const dx = eye[0] - x, dz = eye[2] - z, l = Math.hypot(dx, dz), along = ((t[0] - x) * dx + (t[2] - z) * dz) / l
+    return along > -14 && along < 14 && Math.abs((t[0] - x) * dz - (t[2] - z) * dx) / l < 1.4
+  }
+  const ok = (x, z) => trail(x, z) > 2.5 && groundAt(x, z) > 14 && !hides(x, z, 0.9, 1.4)
+    && [sugi, torii, crag, shrine].every((o) => Math.hypot(o[0] - x, o[2] - z) > 7) && rocks.every((o) => Math.hypot(o[0] - x, o[2] - z) > 1.2 + o[4])
+    && eyes.every((eye) => onSkyline(eye, x, groundAt(x, z) + 0.65, z))
+    && !trees.some((t) => Math.hypot(t[0] - x, t[2] - z) < 2 || eyes.some((eye) => overlaps(eye, x, z, t)))
+  for (let d = 0; d < 14; d += 0.4) for (let a = 0; a < 24; a++) {
+    const x = wish[0] + Math.cos(a / 24 * 6.283) * d, z = wish[1] + Math.sin(a / 24 * 6.283) * d
+    if (ok(x, z)) return [x, groundAt(x, z) + 0.3, z]
+  }
+  return [wish[0], groundAt(...wish) + 0.3, wish[1]]
 }
 
 // ---- animals and the boat ----
