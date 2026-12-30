@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildWorld, lanternShare, trailPoint, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, LAKE } from '../assets/world.js'
+import { buildWorld, lanternShare, trailPoint, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, LAKE, SWELL, ROCK } from '../assets/world.js'
 import { cameraPath, restingCamera, lensScale, onScreen } from '../assets/camera.js'
 import { NORTH, LATITUDE, MOON, poleHeight, skyMatrix, direction } from '../assets/sky.js'
 import { pose, boatPose } from '../assets/life.js'
@@ -59,6 +59,13 @@ test('the terraces cover much more ground than their first version did', () => {
   assert.ok(planted > 1.4 * 1185, String(planted))
 })
 
+const ramp = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
+/** Top of the thick dawn cloud over the terraces, as the cloud shader draws it: higher over the uphill side, and open around the rock, where it fades between 12 and 4 away. */
+const cloudTop = (x, z) => {
+  const { n, data } = world.drape, at = (v) => Math.min(n - 1, Math.max(0, Math.round((v + 160) / 320 * n - 0.5)))
+  return Math.hypot(x - ROCK[0], z - ROCK[1]) < 8 ? 0 : 20 + SWELL * ramp(8, 17, data[(at(z) * n + at(x)) * 4] / 255 * 64)
+}
+
 test('the first scene never shows the terraces, also while the page fades in and the scroll begins', () => {
   // Every field is out of the frame or behind the cloud that fills its valley. Nine units of it let about 10% through.
   const { patch } = world, cells = []
@@ -71,9 +78,21 @@ test('the first scene never shows the terraces, also while the page fades in and
       if (w < 0 || Math.abs(sx) > 1.02 || Math.abs(sy) > 1.3) continue
       let cloud = 0
       const length = Math.hypot(...ray)
-      for (let f = 0.005; f < 1; f += 0.01) { const y = from[1] + ray[1] * f; if (y > 6 && y < 20 && Math.hypot(from[0] + ray[0] * f - FIELD[0], from[2] + ray[2] * f - FIELD[1]) < 50) cloud += length * 0.01 }
+      for (let f = 0.005; f < 1; f += 0.01) { const y = from[1] + ray[1] * f; const x = from[0] + ray[0] * f, z = from[2] + ray[2] * f; if (y > 6 && y < 27 && Math.hypot(x - FIELD[0], z - FIELD[1]) < 50 && y < cloudTop(x, z)) cloud += length * 0.01 }
       assert.ok(p <= 0.4 && cloud > 9, `aspect ${aspect} p ${p} aside ${aside}: field at ${c.map(Math.round)} behind ${cloud.toFixed(1)}`)
     }
+  }
+})
+
+test('the first scene keeps its composition: the mountain left of the middle, open cloud to the right, one rock in front, birds in the sky', () => {
+  for (const aspect of [2.2, 1.95, 1.6, 0.46]) {
+    const { eye, at, lens } = restingCamera(0, aspect), see = (x, y, z) => onScreen([x - eye[0], y - eye[1], z - eye[2]], eye, at, lensScale(lens, aspect), [0, 0])
+    const [mx, my] = see(...world.lanterns.at(-1)), rock = see(ROCK[0], world.groundAt(...ROCK), ROCK[1])
+    assert.ok(mx < 0 && mx > -0.45 && my > 0.2 && my < 0.7, `mountain at ${mx} ${my}`)
+    assert.ok(rock[0] > 0.1 && rock[0] < 0.75 && rock[1] < -0.3 && rock[1] > -1, `rock at ${rock}`)
+    // The middle of the flock, half a minute after the page opens. It circles as in the bird shader.
+    const a = 30 * 0.045 + 0.25, [bx, by, w] = see(-20 + Math.cos(a) * 50, 44.5, 4 + Math.sin(a) * 50)
+    if (aspect > 1) assert.ok(w > 0 && Math.abs(bx) < 0.95 && by < 0.95, `birds at ${bx} ${by}`)
   }
 })
 

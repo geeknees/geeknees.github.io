@@ -10,6 +10,10 @@ export const LAKE_LEVEL = 1.5
 export const WIND = [0.928, 0.371]
 /** The terraces get their own finer ground, in a square with this center and half width. */
 export const TERRACE = { at: [50, 6], half: 45 }
+/** How much higher the dawn cloud stands over the highest terraces than elsewhere. */
+export const SWELL = 4.5
+/** The rock that stands in front of the first scene. */
+export const ROCK = [23, 51]
 export const RICE = 0, PADDY = 1, POND = 2
 const STEP = 1
 
@@ -326,9 +330,7 @@ export function plantWorld({ n, h, r, river, riverLines, trail, farmed, houses, 
     const keepOpen = [sacred.sugi, sacred.shrine, sacred.crag, ...woods.giants, ...woods.logs, ...life.animals.filter((a) => a.kind !== 'duck').map((a) => a.from)]
 
     const trees = [], hides = hider(land), blocked = blocker(views, keepOpen)
-    // Camera positions by squares of 8, so each tree looks only at the ones nearby.
-    const near = Array.from({ length: 1600 }, () => [])
-    for (const c of clear) for (let j = Math.max(0, Math.floor((c[2] - c[3] + HALF) / 8)); j <= Math.min(39, (c[2] + c[3] + HALF) / 8); j++) for (let i = Math.max(0, Math.floor((c[0] - c[3] + HALF) / 8)); i <= Math.min(39, (c[0] + c[3] + HALF) / 8); i++) near[j * 40 + i].push(c)
+    const crowds = roomFor(clear)
     const pick = rng(4242)
     for (let tries = 0; trees.length < treeCount * 6 && tries < treeCount * 12; tries++) {
       const x = (r() * 2 - 1) * (HALF - 6), z = (r() * 2 - 1) * (HALF - 6)
@@ -344,7 +346,7 @@ export function plantWorld({ n, h, r, river, riverLines, trail, farmed, houses, 
       for (const o of houses) nearHouse = Math.min(nearHouse, flat(o[0] - x, o[2] - z))
       const shore = river[k] < 6.5 && y < 8
       if (wood < 0.36 + r() * 0.12 && !(nearHouse < 7 && pick() < 0.35) && !(shore && pick() < 0.12)) continue
-      if (near[((z + HALF) >> 3) * 40 + ((x + HALF) >> 3)].some((c) => y + 4 > c[1] - 9 && flat(c[0] - x, c[2] - z) < c[3])) continue
+      if (crowds(x, y, z)) continue
       if (nearHouse < 2) continue
       // The last scene looks low across the lake, so its near shore stays open.
       if (views[4] && Math.hypot(views[4][0] - x, views[4][2] - z) < 26 && z < views[4][2] + 4) continue
@@ -368,6 +370,13 @@ export function plantWorld({ n, h, r, river, riverLines, trail, farmed, houses, 
       trees: new Float32Array(trees), drape, riverLines, fbm
     }
   }
+}
+
+/** Tells whether a tree at x, z would crowd one of the cameras. They are kept by squares of 8, so each tree looks only at the ones nearby. */
+function roomFor(cameras) {
+  const near = Array.from({ length: 1600 }, () => []), square = (v) => Math.min(39, Math.max(0, Math.floor((v + HALF) / 8)))
+  for (const c of cameras) for (let j = square(c[2] - c[3]); j <= square(c[2] + c[3]); j++) for (let i = square(c[0] - c[3]); i <= square(c[0] + c[3]); i++) near[j * 40 + i].push(c)
+  return (x, y, z) => near[square(z) * 40 + square(x)].some((c) => y + 4 > c[1] - 9 && flat(c[0] - x, c[2] - z) < c[3])
 }
 
 /** Tells whether a tree at x, z would touch something worth seeing, or stand between it and a camera. */

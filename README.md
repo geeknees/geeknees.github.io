@@ -10,7 +10,7 @@ The page is a WebGL2 landscape that moves from dawn to night as you scroll. Each
 
 ## The landscape
 
-- **Terraces.** Long, curved plots follow the contours of the slope, after the terraces of Yamakoshi in Nagaoka, Niigata. Rice, flooded fields, and koi ponds are mixed. Ponds and flooded fields mirror the sky, so the subject color also grows along their shores. In the first scene the valley of the terraces is full of cloud, so they stay out of sight.
+- **Terraces.** Long, curved plots follow the contours of the slope, after the terraces of Yamakoshi in Nagaoka, Niigata. Rice, flooded fields, and koi ponds are mixed. Ponds and flooded fields mirror the sky, so the subject color also grows along their shores. In the first scene the valley of the terraces is full of cloud, which climbs the slope behind them (`SWELL` in `assets/world.js`) and parts around one rock in front, so the terraces stay out of sight.
 - **Mountain.** The diary mountain is where a tengu lives. It has bare rock, snow on its top, a great cedar, a shrine near the top, and one small figure on a crag. None of them hides a lantern.
 - **Trees.** Plain, rounded shapes, like those of a picture book. The forest is mostly deep green: cedars and evergreen oaks, with a few red-brown trunks of stewartia, moss on the ground and rocks, fallen trunks, and thin mist. Conifers, red pine on ridges, willow by water, and persimmon near houses complete the seven kinds. A few very old cedars with thick trunks and spreading roots stand near the cameras. Only trees in view are drawn, and close ones have a rounder mesh of the same outline.
 - **Lake.** Three rivers meet in a round lake. Its water is still and mirrors the hills and the sky. Where a gust passes, the image breaks for a moment.

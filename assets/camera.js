@@ -6,7 +6,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 // `p` is the chapter position along the page. `tall` replaces the values on portrait screens.
 const CAMERA = [
-  { p: 0, eye: [8, 36, 114], at: [-60, 23, -9], lens: 3, tall: { eye: [8, 36, 114], at: [-43, 23, -15], lens: 2.75 } },
+  { p: 0, eye: [40, 37, 108], at: [-26, 23, -28], lens: 2.75 },
   { p: 1, eye: [-24, 29, 24], at: [-43, 25, -40], lens: 2.75 },
   { p: 1.5, eye: [12, 42, 42], at: [4, 14, -20], lens: 2.75 },
   { p: 2, eye: [72, 40, 62], at: [50, 6, 3], lens: 2.75 },
@@ -16,8 +16,7 @@ const CAMERA = [
   { p: 4, eye: [-15, 8, 96], at: [-24.6, 24, -41], lens: 1.9, tall: { eye: [-7.4, 13.3, 71.8], at: [-44, 26, -24], lens: 2.4 } }
 ]
 
-export function sampleCamera(p, portrait = 0) {
-  const K = CAMERA
+export function sampleCamera(p, portrait = 0, K = CAMERA) {
   let i = 0
   while (i < K.length - 2 && p > K[i + 1].p) i++
   const f = clamp((p - K[i].p) / (K[i + 1].p - K[i].p)), q = [K[Math.max(0, i - 1)], K[i], K[i + 1], K[Math.min(K.length - 1, i + 2)]]
@@ -35,8 +34,8 @@ export const portraitOf = (aspect) => clamp((1.25 - aspect) / 0.8)
 export const pullOf = (portrait) => 1 + portrait * 0.42
 
 /** Resting camera for a screen shape, before drift and pointer movement. */
-export function restingCamera(p, aspect) {
-  const portrait = portraitOf(aspect), { eye, at, lens } = sampleCamera(p, portrait), pull = pullOf(portrait)
+export function restingCamera(p, aspect, path = CAMERA) {
+  const portrait = portraitOf(aspect), { eye, at, lens } = sampleCamera(p, portrait, path), pull = pullOf(portrait)
   return { eye: eye.map((v, i) => at[i] + (v - at[i]) * pull), at, lens }
 }
 
@@ -46,10 +45,12 @@ export function lensScale(lens, aspect) {
   return [x, x * aspect]
 }
 
+// The forest was planted around this first camera. It stays the seed, so a new opening view leaves every other scene as it is.
+const PLANTED = [{ p: 0, eye: [8, 36, 114], at: [-60, 23, -9], lens: 3, tall: { eye: [8, 36, 114], at: [-43, 23, -15], lens: 2.75 } }, ...CAMERA.slice(1)]
 /** Camera positions on wide and narrow screens, with the distance to keep free of trees around each. */
 export function cameraPath() {
   const out = []
-  for (let i = 0; i <= 80; i++) for (const aspect of [1.6, 1, 0.75, 0.46]) out.push([...restingCamera(i / 20, aspect).eye, i > 60 && i < 78 ? 7.5 : 12])
+  for (let i = 0; i <= 80; i++) for (const aspect of [1.6, 1, 0.75, 0.46]) out.push([...restingCamera(i / 20, aspect, PLANTED).eye, i > 60 && i < 78 ? 7.5 : 12])
   return out
 }
 
