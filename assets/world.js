@@ -65,6 +65,14 @@ function ridged(x, y, oct) {
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 const mix = (a, b, t) => a + (b - a) * t
+/** Math.hypot for two numbers, to the last bit, but much faster. The land grows from tiny differences, so the rounding matters. */
+function flat(x, z) {
+  x = x < 0 ? -x : x; z = z < 0 ? -z : z
+  const long = x > z ? x : z
+  if (long === 0) return 0
+  const part = (x > z ? z : x) / long
+  return Math.sqrt(1 + part * part) * long
+}
 
 function spline(points, count) {
   const out = []
@@ -79,19 +87,37 @@ function spline(points, count) {
   return out
 }
 
-/** Points along a polyline, evenly spaced by length. */
-function evenly(line, count) {
-  const len = [0]
-  for (let i = 1; i < line.length; i++) len.push(len[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
-  const total = len[len.length - 1], out = []
-  for (let i = 0, k = 1; i < count; i++) {
-    const d = total * (0.015 + 0.97 * (count > 1 ? i / (count - 1) : 1))
-    while (k < len.length - 1 && len[k] < d) k++
-    const f = (d - len[k - 1]) / (len[k] - len[k - 1])
-    out.push([mix(line[k - 1][0], line[k][0], f), mix(line[k - 1][1], line[k][1], f)])
-  }
-  return out
+/** The diary trail zigzags up the south face, so every lantern faces the viewer. */
+const TRAIL = Array.from({ length: 501 }, (_, i) => {
+  const t = i / 500
+  const a = Math.PI / 2 - 0.05 + 0.86 * (1 - 0.25 * t) * Math.sin(t * Math.PI * 6.5 + 0.4)
+  const d = mix(41, 2.5, Math.pow(t, 0.92))
+  return [MOUNTAIN[0] + Math.cos(a) * d, MOUNTAIN[1] + Math.sin(a) * d]
+})
+const TRAIL_LENGTH = [0]
+for (let i = 1; i < TRAIL.length; i++) TRAIL_LENGTH.push(TRAIL_LENGTH[i - 1] + Math.hypot(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]))
+/** How far up the trail lantern `i` of `count` hangs, from 0 to 1. */
+export const lanternShare = (i, count) => 0.015 + 0.97 * (count > 1 ? i / (count - 1) : 1)
+/** The place of a lantern that far up the trail, as x, z. */
+export function trailPoint(share) {
+  const d = TRAIL_LENGTH[500] * share
+  let k = 1
+  while (k < 500 && TRAIL_LENGTH[k] < d) k++
+  const f = (d - TRAIL_LENGTH[k - 1]) / (TRAIL_LENGTH[k] - TRAIL_LENGTH[k - 1])
+  return [mix(TRAIL[k - 1][0], TRAIL[k][0], f), mix(TRAIL[k - 1][1], TRAIL[k][1], f)]
 }
+
+/** Calls `write` with the index and distance of every cell in a square around x, z. */
+function splat(n, x, z, radius, write) {
+  const cell = (2 * HALF) / (n - 1), gx = (x + HALF) / cell, gz = (z + HALF) / cell, gr = radius / cell
+  for (let j = Math.max(0, Math.ceil(gz - gr)); j <= Math.min(n - 1, gz + gr); j++) for (let i = Math.max(0, Math.ceil(gx - gr)); i <= Math.min(n - 1, gx + gr); i++) write(j * n + i, flat(i - gx, j - gz) * cell)
+}
+/** Adds the light of a lantern or a house to the ground around it. */
+function shine(glow, n, x, z, radius, power) {
+  splat(n, x, z, radius, (k, d) => { const f = 1 - d / radius; glow[k] = Math.min(255, glow[k] + f * f * 255 * power) })
+}
+/** The light of a lantern on the ground. A new one brightens as `power` goes from 0 to 1. */
+export const lanternLight = (glow, n, x, z, power = 1) => shine(glow, n, x, z, 3.6, 0.8 * power)
 
 const RIVERS = [
   [[-158, 22], [-118, 40], [-86, 34], [-58, 52], [-34, 60], LAKE],
@@ -104,17 +130,39 @@ const shoreAt = (a) => 17 + 3.5 * Math.sin(a * 2 + 1) + 2 * Math.sin(a * 5 + 2)
 /** Points around the lake, a little outside its uneven shore. */
 export const SHORE = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * 2 * Math.PI, d = shoreAt(a) + 2; return [LAKE[0] + Math.cos(a) * d, LAKE[1] + Math.sin(a) * d] })
 
+/** 1 near a point and 0 from `to` on. */
+const around = (dx, dz, from, to) => { const square = dx * dx + dz * dz; return square > to * to ? 0 : 1 - smooth(from, to, flat(dx, dz)) }
+
+/** Large shapes, before erosion: a ring of ridges, one tall mountain, and a low basin for the fields and the lake. Rows `from` to `to` of a grid `n` wide. */
+export function rawLand(n, from = 0, to = n) {
+  const cell = (2 * HALF) / (n - 1), h = new Float32Array(n * (to - from))
+  for (let j = from, k = 0; j < to; j++) {
+    const z = j * cell - HALF, amp = mix(33, 15, smooth(0, 100, z))
+    for (let i = 0; i < n; i++, k++) {
+      const x = i * cell - HALF
+      const wx = x + 16 * (fbm(x * 0.021 + 4, z * 0.021, 3) - 0.44), wz = z + 16 * (fbm(x * 0.021, z * 0.021 + 40, 3) - 0.44)
+      const rg = ridged(wx * 0.0175 + 3.1, wz * 0.0175 + 8.2, 6)
+      const basin = Math.max(around(x - FIELD[0], z - FIELD[1], 34, 70), around(x - LAKE[0], z - LAKE[1], 18, 58), around(x - 16, z - 104, 14, 52), around(x + 24, z - 22, 14, 50), 0.8 * around(x + 84, z - 40, 10, 46))
+      const mx = wx - MOUNTAIN[0], mz = wz - MOUNTAIN[1], dm = flat(mx, mz)
+      const cone = 43 * Math.exp(-Math.pow(dm / 27, 1.3))
+      h[k] = 3 + fbm(x * 0.05, z * 0.05, 4) * 5 + (basin < 1 ? Math.pow(rg, 1.25) * amp * (1 - basin) * smooth(20, 66, dm) : 0) + cone * (0.8 + rg * 0.34)
+    }
+  }
+  return h
+}
+
 function erode(h, n, drops, r) {
   for (let d = 0; d < drops; d++) {
     let x = r() * (n - 3) + 1, y = r() * (n - 3) + 1, dx = 0, dy = 0, speed = 1, water = 1, sediment = 0
+    let u = x - (x | 0), v = y - (y | 0), i = (y | 0) * n + (x | 0)
     for (let s = 0; s < 42; s++) {
-      const xi = x | 0, yi = y | 0, u = x - xi, v = y - yi, i = yi * n + xi
       const a = h[i], b = h[i + 1], c = h[i + n], e = h[i + n + 1]
-      const gx = (b - a) * (1 - v) + (e - c) * v, gy = (c - a) * (1 - u) + (e - b) * u
-      const here = a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + e * u * v
+      const U = 1 - u, V = 1 - v
+      const gx = (b - a) * V + (e - c) * v, gy = (c - a) * U + (e - b) * u
+      const here = a * U * V + b * u * V + c * U * v + e * u * v
       dx = dx * 0.1 - gx * 0.9
       dy = dy * 0.1 - gy * 0.9
-      const l = Math.hypot(dx, dy)
+      const l = flat(dx, dy)
       if (l < 1e-6) break
       dx /= l; dy /= l
       x += dx; y += dy
@@ -122,21 +170,25 @@ function erode(h, n, drops, r) {
       const xj = x | 0, yj = y | 0, p = x - xj, q = y - yj, j = yj * n + xj
       const next = h[j] * (1 - p) * (1 - q) + h[j + 1] * p * (1 - q) + h[j + n] * (1 - p) * q + h[j + n + 1] * p * q
       const diff = next - here
-      const cap = Math.max(-diff, 0.012) * speed * water * 5
+      const cap = (diff < -0.012 ? -diff : 0.012) * speed * water * 5
       let change
       if (sediment > cap || diff > 0) {
-        change = diff > 0 ? Math.min(diff, sediment) : (sediment - cap) * 0.25
+        change = diff > 0 ? (diff < sediment ? diff : sediment) : (sediment - cap) * 0.25
         sediment -= change
       } else {
-        change = -Math.min((cap - sediment) * 0.28, -diff)
+        const take = (cap - sediment) * 0.28
+        change = -(take < -diff ? take : -diff)
         sediment -= change
       }
-      h[i] += change * (1 - u) * (1 - v)
-      h[i + 1] += change * u * (1 - v)
-      h[i + n] += change * (1 - u) * v
-      h[i + n + 1] += change * u * v
-      speed = Math.sqrt(Math.max(0, speed * speed - diff * 3))
+      const left = change * U, right = change * u
+      h[i] = a + left * V
+      h[i + 1] = b + right * V
+      h[i + n] = c + left * v
+      h[i + n + 1] = e + right * v
+      const fast = speed * speed - diff * 3
+      speed = fast > 0 ? Math.sqrt(fast) : 0
       water *= 0.985
+      i = j; u = p; v = q
     }
   }
 }
@@ -145,78 +197,60 @@ function erode(h, n, drops, r) {
 const LAKE_HOUSES = [[14, 78], [17, 81], [-36, 62]]
 const FIELD_HOUSES = [[20, 30], [24.5, 33.5]]
 
-/** `clear` holds camera positions to keep free; `views` the diary cameras (wide, tall), then the others. */
-export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, posts: postCount, subjects, clear = [], views = [] }) {
-  const r = rng(7)
-  const cell = (2 * HALF) / (n - 1)
-  const toGrid = (w) => (w + HALF) / cell
-  const h = new Float32Array(n * n)
-  const river = new Float32Array(n * n).fill(99)
-  const level = new Float32Array(n * n)
-  const trail = new Float32Array(n * n).fill(99)
-
-  function splat(target, x, z, radius, write) {
-    const gx = toGrid(x), gz = toGrid(z), gr = radius / cell
-    for (let j = Math.max(0, Math.ceil(gz - gr)); j <= Math.min(n - 1, gz + gr); j++) {
-      for (let i = Math.max(0, Math.ceil(gx - gr)); i <= Math.min(n - 1, gx + gr); i++) {
-        const d = Math.hypot(i - gx, j - gz) * cell
-        const k = j * n + i
-        if (write) write(k, d)
-        else if (d < target[k]) target[k] = d
-      }
-    }
-  }
-
+/** Distance to the nearest water, and the level of that water, for each cell. */
+export function waterways(n) {
+  const cell = (2 * HALF) / (n - 1), toGrid = (w) => (w + HALF) / cell
+  const river = new Float32Array(n * n).fill(99), level = new Float32Array(n * n)
+  // Nothing asks for a distance above FAR, so cells beyond it keep 99.
+  const FAR = 17
   const riverLines = RIVERS.map((points) => spline(points, 260))
   for (const line of riverLines) {
     let along = 0
-    for (let i = line.length - 1; i >= 0; i--) {
-      if (i < line.length - 1) along += Math.hypot(line[i][0] - line[i + 1][0], line[i][1] - line[i + 1][1])
-      const y = LAKE_LEVEL + Math.max(0, along - 20) * 0.03
-      const wide = 0.5 * Math.sin(along * 0.13)
-      splat(river, line[i][0], line[i][1], 17, (k, d) => {
-        d -= wide
+    for (let p = line.length - 1; p >= 0; p--) {
+      if (p < line.length - 1) along += Math.hypot(line[p][0] - line[p + 1][0], line[p][1] - line[p + 1][1])
+      const y = LAKE_LEVEL + Math.max(0, along - 20) * 0.03, wide = 0.5 * Math.sin(along * 0.13)
+      const gx = toGrid(line[p][0]), gz = toGrid(line[p][1]), gr = FAR / cell
+      for (let j = Math.max(0, Math.ceil(gz - gr)); j <= Math.min(n - 1, gz + gr); j++) for (let i = Math.max(0, Math.ceil(gx - gr)); i <= Math.min(n - 1, gx + gr); i++) {
+        const a = i - gx, b = j - gz, k = j * n + i, near = (river[k] + wide) / cell, square = a * a + b * b
+        // Most cells already know a nearer point: a square root is needed only for the others.
+        if (square > near * near * 1.000001) continue
+        const d = flat(a, b) * cell - wide
         if (d < river[k]) { river[k] = d; level[k] = y }
-      })
+      }
     }
   }
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const x = i * cell - HALF, z = j * cell - HALF, k = j * n + i
-      const d = Math.hypot(x - LAKE[0], z - LAKE[1]) - shoreAt(Math.atan2(z - LAKE[1], x - LAKE[0])) - 4 * (noise(x * 0.12, z * 0.12) - 0.5) + 1.5
-      if (d < river[k]) { river[k] = d; level[k] = LAKE_LEVEL }
-    }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = i * cell - HALF, z = j * cell - HALF, a = x - LAKE[0], b = z - LAKE[1], square = a * a + b * b, k = j * n + i
+    if (square > (23 + FAR) ** 2) continue
+    const d = flat(a, b) - shoreAt(Math.atan2(b, a)) - 4 * (noise(x * 0.12, z * 0.12) - 0.5) + 1.5
+    if (d < river[k]) { river[k] = d; level[k] = LAKE_LEVEL }
   }
+  return { river, level, riverLines }
+}
 
-  // Large shapes: a ring of ridges, one tall mountain, and a low basin for the fields and the lake.
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const x = i * cell - HALF, z = j * cell - HALF
-      const wx = x + 16 * (fbm(x * 0.021 + 4, z * 0.021, 3) - 0.44), wz = z + 16 * (fbm(x * 0.021, z * 0.021 + 40, 3) - 0.44)
-      const rg = ridged(wx * 0.0175 + 3.1, wz * 0.0175 + 8.2, 6)
-      const basin = Math.max(
-        1 - smooth(34, 70, Math.hypot(x - FIELD[0], z - FIELD[1])),
-        1 - smooth(18, 58, Math.hypot(x - LAKE[0], z - LAKE[1])),
-        1 - smooth(14, 52, Math.hypot(x - 16, z - 104)),
-        1 - smooth(14, 50, Math.hypot(x + 24, z - 22)),
-        0.8 * (1 - smooth(10, 46, Math.hypot(x + 84, z - 40)))
-      )
-      const amp = mix(33, 15, smooth(0, 100, z))
-      const dm = Math.hypot(wx - MOUNTAIN[0], wz - MOUNTAIN[1])
-      const cone = 43 * Math.exp(-Math.pow(dm / 27, 1.3))
-      h[j * n + i] = 3 + fbm(x * 0.05, z * 0.05, 4) * 5 + Math.pow(rg, 1.25) * amp * (1 - basin) * smooth(20, 66, dm) + cone * (0.8 + rg * 0.34)
-    }
-  }
+/** The whole landscape at once. The worker runs the same steps, with helpers and with the number of posts coming last. */
+export function buildWorld(options) {
+  const land = carveLand(options)
+  return plantWorld(land, { normal: surface(land.h, land.n), patch: joinPatch([terraceRows(patchJob(land))]) })(options.posts)
+}
+
+/** Builds the ground before anything grows on it. `raw` and `water` may be made elsewhere beforehand. */
+export function carveLand({ size: n, raw: h = rawLand(n), water: { river, level, riverLines } = waterways(n), patch: patchSize = 448, trees: treeCount, subjects, clear = [], views = [] }) {
+  const r = rng(7)
+  const cell = (2 * HALF) / (n - 1)
+  const toGrid = (w) => (w + HALF) / cell
+  const trail = new Float32Array(n * n).fill(99)
+
   erode(h, n, Math.round(n * n * 0.16), r)
 
   // Terraced fields follow the contours of the slope, so they are cut from height rather than drawn as shapes.
   const farmed = new Float32Array(n * n)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     // Behind the fields the ground rises to meet them, so the terraces lie on a mountainside.
-    const x = i * cell - HALF, z = j * cell - HALF, k = j * n + i, d = Math.hypot((x - FIELD[0]) * 0.92, z - FIELD[1])
-    if (d < 78) h[k] += upper(x, z) * Math.max(0, hill(x, z) + 2.4 * (fbm(x * 0.09, z * 0.09, 3) - 0.44) - h[k]) * (1 - smooth(40, 76, d))
+    const x = i * cell - HALF, z = j * cell - HALF, k = j * n + i, a = (x - FIELD[0]) * 0.92, b = z - FIELD[1], d = flat(a, b)
+    if (d < 76) h[k] += upper(x, z) * Math.max(0, hill(x, z) + 2.4 * (fbm(x * 0.09, z * 0.09, 3) - 0.44) - h[k]) * (1 - smooth(40, 76, d))
   }
-  const fields = terraces(subjects, blurred(h, n, cell))
+  const low = blurred(h, n, cell), fields = terraces(subjects, broad(low))
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i, f = fields.at(i * cell - HALF, j * cell - HALF)
@@ -237,22 +271,9 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     if (water[k] > 0.5) h[k] = level[k]
   }
 
-  const heightAt = (x, z) => {
-    const gx = clamp(toGrid(x), 0, n - 1.001), gz = clamp(toGrid(z), 0, n - 1.001)
-    const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * n + i
-    return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
-  }
+  const heightAt = reader(h, n)
 
-  // The diary trail zigzags up the south face, so every lantern faces the viewer.
-  const trailLine = []
-  for (let i = 0; i <= 500; i++) {
-    const t = i / 500
-    const a = Math.PI / 2 - 0.05 + 0.86 * (1 - 0.25 * t) * Math.sin(t * Math.PI * 6.5 + 0.4)
-    const d = mix(41, 2.5, Math.pow(t, 0.92))
-    trailLine.push([MOUNTAIN[0] + Math.cos(a) * d, MOUNTAIN[1] + Math.sin(a) * d])
-  }
-  for (const [x, z] of trailLine) splat(trail, x, z, 3)
-  const lanterns = evenly(trailLine, postCount).map(([x, z]) => [x, heightAt(x, z), z])
+  for (const [x, z] of TRAIL) splat(n, x, z, 3, (k, d) => { if (d < trail[k]) trail[k] = d })
 
   const houses = []
   for (const [x, z] of [...LAKE_HOUSES, ...FIELD_HOUSES]) {
@@ -262,12 +283,7 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   }
 
   const glow = new Uint8Array(n * n)
-  const light = (x, z, radius, power) => splat(null, x, z, radius, (k, d) => {
-    const f = 1 - d / radius
-    glow[k] = Math.min(255, glow[k] + f * f * 255 * power)
-  })
-  lanterns.forEach(([x, , z]) => light(x, z, 3.6, 0.8))
-  houses.forEach(([x, , z]) => light(x, z, 4.2, 0.55))
+  houses.forEach(([x, , z]) => shine(glow, n, x, z, 4.2, 0.55))
 
   const mask = new Uint8Array(n * n * 4)
   for (let k = 0; k < n * n; k++) {
@@ -275,83 +291,112 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     mask[k * 4 + 2] = water[k] * 255
     mask[k * 4 + 3] = glow[k]
   }
-  const normal = surface(h, n, cell)
+  return { n, h, r, river, riverLines, trail, farmed, houses, mask, low, plots: fields.plots, patchSize, treeCount, subjects, clear, views }
+}
 
-  const patch = terracePatch({ m: patchSize, n, h, mask, farmed, fields, subjects })
+/** Height at any place, from the wide grid. */
+const reader = (h, n) => (x, z) => {
+  const gx = clamp((x + HALF) / (2 * HALF / (n - 1)), 0, n - 1.001), gz = clamp((z + HALF) / (2 * HALF / (n - 1)), 0, n - 1.001)
+  const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * n + i
+  return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
+}
+
+/** Adds what stands and grows on the land. All that depends on the lanterns waits in the returned function, which takes their number.
+ * `clear` holds camera positions to keep free; `views` the diary cameras (wide, tall), then the others. */
+export function plantWorld({ n, h, r, river, riverLines, trail, farmed, houses, mask, treeCount, subjects, clear, views }, { normal, patch, drape = cloudDrape(h, n) }) {
+  const cell = (2 * HALF) / (n - 1), toGrid = (w) => (w + HALF) / cell, heightAt = reader(h, n)
+  const signs = signposts(patch, subjects)
   const groundAt = (x, z) => patch.heightAt(x, z) ?? heightAt(x, z)
   const cellOf = (x, z) => Math.round(toGrid(z)) * n + Math.round(toGrid(x))
-  const land = {
-    groundAt, up: (x, z) => normal[cellOf(x, z) * 4 + 1] / 127.5 - 1,
-    river: (x, z) => river[cellOf(x, z)], trail: (x, z) => trail[cellOf(x, z)], farmed: (x, z) => farmed[cellOf(x, z)],
-    lanterns, houses, clear, views, fields: patch
-  }
-  const sacred = sacredMountain(land)
-  const woods = oldForest(land, sacred)
-  const life = placeLife(land, sacred, woods)
-  const keepOpen = [sacred.sugi, sacred.shrine, sacred.crag, ...woods.giants, ...woods.logs, ...life.animals.filter((a) => a.kind !== 'duck').map((a) => a.from)]
+  return (postCount) => {
+    const lanterns = Array.from({ length: postCount }, (_, i) => { const [x, z] = trailPoint(lanternShare(i, postCount)); return [x, heightAt(x, z), z] })
+    // The trail lies far from every house, so the two kinds of light never meet.
+    const lit = new Uint8Array(n * n)
+    for (const [x, , z] of lanterns) lanternLight(lit, n, x, z)
+    for (let k = 0; k < n * n; k++) if (lit[k]) mask[k * 4 + 3] = Math.min(255, mask[k * 4 + 3] + lit[k])
 
-  const trees = [], hides = hider(land)
-  const pick = rng(4242)
-  for (let tries = 0; trees.length < treeCount * 6 && tries < treeCount * 12; tries++) {
-    const x = (r() * 2 - 1) * (HALF - 6), z = (r() * 2 - 1) * (HALF - 6)
-    const k = cellOf(x, z)
-    const y = heightAt(x, z), up = normal[k * 4 + 1] / 127.5 - 1, peak = Math.hypot(x - MOUNTAIN[0], z - MOUNTAIN[1])
-    // Old forest closes around the foot of the diary mountain.
-    const belt = smooth(30, 38, peak) * (1 - smooth(44, 62, peak))
-    const wood = fbm(x * 0.045 + 70, z * 0.045, 3) + 0.24 * belt
-    if (farmed[k] > 0.04 || river[k] < 2.7 || trail[k] < 1.3 || up < 0.66 || y > 29 + wood * 8) continue
-    const nearHouse = Math.min(...houses.map((o) => Math.hypot(o[0] - x, o[2] - z)))
-    const shore = river[k] < 6.5 && y < 8
-    if (wood < 0.36 + r() * 0.12 && !(nearHouse < 7 && pick() < 0.35) && !(shore && pick() < 0.12)) continue
-    if (clear.some((c) => Math.hypot(c[0] - x, c[2] - z) < c[3] && y + 4 > c[1] - 9)) continue
-    if (nearHouse < 2) continue
-    // The last scene looks low across the lake, so its near shore stays open.
-    if (views[4] && Math.hypot(views[4][0] - x, views[4][2] - z) < 26 && z < views[4][2] + 4) continue
-    if (keepOpen.some((o) => Math.hypot(o[0] - x, o[2] - z) < 2.4 || blocks(views, o, x, y, z))) continue
-    if (peak < 46 && hides(x, z, 0.4, 3.2)) continue
-    const kind = species({ x, z, y, up, shore, nearHouse, open: normal[k * 4 + 3] / 255, chance: pick() })
-    trees.push(x, y - 0.1, z, 0.7 + r() * (0.75 + 0.45 * belt), r(), kind)
-  }
-  // Shade and moss under the crowns.
-  const shadeOf = (x, z, radius) => splat(null, x, z, radius, (k, d) => { const f = 1 - d / radius; mask[k * 4 + 1] = Math.min(255, mask[k * 4 + 1] + f * 190) })
-  for (let i = 0; i < trees.length; i += 6) shadeOf(trees[i], trees[i + 2], 2.6)
-  for (const [x, , z] of [...woods.giants, sacred.sugi]) shadeOf(x, z, 5.5)
+    const land = {
+      groundAt, up: (x, z) => normal[cellOf(x, z) * 4 + 1] / 127.5 - 1,
+      river: (x, z) => river[cellOf(x, z)], trail: (x, z) => trail[cellOf(x, z)], farmed: (x, z) => farmed[cellOf(x, z)],
+      lanterns, houses, clear, views, fields: patch
+    }
+    const sacred = sacredMountain(land)
+    const woods = oldForest(land, sacred)
+    const life = placeLife(land, sacred, woods)
+    const keepOpen = [sacred.sugi, sacred.shrine, sacred.crag, ...woods.giants, ...woods.logs, ...life.animals.filter((a) => a.kind !== 'duck').map((a) => a.from)]
 
-  // Chosen last, in a place the trees and rocks left free.
-  const ledge = wolfLedge(land, sacred, Array.from({ length: trees.length / 6 }, (_, i) => trees.slice(i * 6, i * 6 + 6)))
-  sacred.ledge = ledge
-  life.animals.push({ kind: 'wolf', from: ledge, to: ledge, scale: 1.05, period: 60, seed: 0.4 })
+    const trees = [], hides = hider(land), blocked = blocker(views, keepOpen)
+    // Camera positions by squares of 8, so each tree looks only at the ones nearby.
+    const near = Array.from({ length: 1600 }, () => [])
+    for (const c of clear) for (let j = Math.max(0, Math.floor((c[2] - c[3] + HALF) / 8)); j <= Math.min(39, (c[2] + c[3] + HALF) / 8); j++) for (let i = Math.max(0, Math.floor((c[0] - c[3] + HALF) / 8)); i <= Math.min(39, (c[0] + c[3] + HALF) / 8); i++) near[j * 40 + i].push(c)
+    const pick = rng(4242)
+    for (let tries = 0; trees.length < treeCount * 6 && tries < treeCount * 12; tries++) {
+      const x = (r() * 2 - 1) * (HALF - 6), z = (r() * 2 - 1) * (HALF - 6)
+      const k = cellOf(x, z)
+      const up = normal[k * 4 + 1] / 127.5 - 1
+      if (farmed[k] > 0.04 || river[k] < 2.7 || trail[k] < 1.3 || up < 0.66) continue
+      const y = heightAt(x, z), peak = flat(x - MOUNTAIN[0], z - MOUNTAIN[1])
+      // Old forest closes around the foot of the diary mountain.
+      const belt = smooth(30, 38, peak) * (1 - smooth(44, 62, peak))
+      const wood = fbm(x * 0.045 + 70, z * 0.045, 3) + 0.24 * belt
+      if (y > 29 + wood * 8) continue
+      let nearHouse = Infinity
+      for (const o of houses) nearHouse = Math.min(nearHouse, flat(o[0] - x, o[2] - z))
+      const shore = river[k] < 6.5 && y < 8
+      if (wood < 0.36 + r() * 0.12 && !(nearHouse < 7 && pick() < 0.35) && !(shore && pick() < 0.12)) continue
+      if (near[((z + HALF) >> 3) * 40 + ((x + HALF) >> 3)].some((c) => y + 4 > c[1] - 9 && flat(c[0] - x, c[2] - z) < c[3])) continue
+      if (nearHouse < 2) continue
+      // The last scene looks low across the lake, so its near shore stays open.
+      if (views[4] && Math.hypot(views[4][0] - x, views[4][2] - z) < 26 && z < views[4][2] + 4) continue
+      if (blocked(x, y, z)) continue
+      if (peak < 46 && hides(x, z, 0.4, 3.2)) continue
+      const kind = species({ x, z, y, up, shore, nearHouse, open: normal[k * 4 + 3] / 255, chance: pick() })
+      trees.push(x, y - 0.1, z, 0.7 + r() * (0.75 + 0.45 * belt), r(), kind)
+    }
+    // Shade and moss under the crowns.
+    const shadeOf = (x, z, radius) => splat(n, x, z, radius, (k, d) => { const f = 1 - d / radius; mask[k * 4 + 1] = Math.min(255, mask[k * 4 + 1] + f * 190) })
+    for (let i = 0; i < trees.length; i += 6) shadeOf(trees[i], trees[i + 2], 2.6)
+    for (const [x, , z] of [...woods.giants, sacred.sugi]) shadeOf(x, z, 5.5)
 
-  return {
-    n, h, normal, mask, patch, groundAt, heightAt, lanterns, houses, sacred, woods, life, signs: signposts(patch, subjects), trailLine, river, trail, farmed,
-    trees: new Float32Array(trees), drape: cloudDrape(h, n), riverLines, fbm
+    // Chosen last, in a place the trees and rocks left free.
+    const ledge = wolfLedge(land, sacred, Array.from({ length: trees.length / 6 }, (_, i) => trees.slice(i * 6, i * 6 + 6)))
+    sacred.ledge = ledge
+    life.animals.push({ kind: 'wolf', from: ledge, to: ledge, scale: 1.05, period: 60, seed: 0.4 })
+
+    return {
+      n, h, normal, mask, patch, groundAt, heightAt, lanterns, houses, sacred, woods, life, signs, river, trail, farmed,
+      trees: new Float32Array(trees), drape, riverLines, fbm
+    }
   }
 }
 
-/** True when a tree at x, z would stand between a camera and something worth seeing. */
-function blocks(views, o, x, y, z) {
-  return views.some((eye) => {
-    const dx = eye[0] - o[0], dz = eye[2] - o[2], l = Math.hypot(dx, dz), t = ((x - o[0]) * dx + (z - o[2]) * dz) / l
-    if (l > 95 || t < 0 || t > 14) return false
-    return Math.abs((x - o[0]) * dz - (z - o[2]) * dx) / l < 1.1 && y + 3.2 > o[1] + (eye[1] - o[1]) * t / l
+/** Tells whether a tree at x, z would touch something worth seeing, or stand between it and a camera. */
+function blocker(views, things) {
+  const sights = things.flatMap((o) => views.map((eye) => ({ o, eye, dx: eye[0] - o[0], dz: eye[2] - o[2], l: flat(eye[0] - o[0], eye[2] - o[2]) }))).filter((s) => s.l <= 95)
+  return (x, y, z) => things.some((o) => flat(o[0] - x, o[2] - z) < 2.4) || sights.some(({ o, eye, dx, dz, l }) => {
+    const t = ((x - o[0]) * dx + (z - o[2]) * dz) / l
+    return t >= 0 && t <= 14 && Math.abs((x - o[0]) * dz - (z - o[2]) * dx) / l < 1.1 && y + 3.2 > o[1] + (eye[1] - o[1]) * t / l
   })
 }
 
 /** Normals in rgb and openness to the sky in alpha. */
-function surface(h, n, cell) {
+export function surface(h, n, half = HALF) {
+  const cell = 2 * half / (n - 1)
   const normal = new Uint8Array(n * n * 4), R = Math.max(2, Math.round(2.4 / cell))
+  const offsets = [R, -R, R * n, -R * n, R * 3, -R * 3, R * 3 * n, -R * 3 * n]
   const ring = [[R, 0], [-R, 0], [0, R], [0, -R], [R * 3, 0], [-R * 3, 0], [0, R * 3], [0, -R * 3]]
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i
       const l = h[j * n + Math.max(0, i - 1)], ri = h[j * n + Math.min(n - 1, i + 1)]
       const u = h[Math.max(0, j - 1) * n + i], d = h[Math.min(n - 1, j + 1) * n + i]
-      const nx = l - ri, ny = 2 * cell, nz = u - d, q = 1 / Math.hypot(nx, ny, nz)
+      const nx = l - ri, ny = 2 * cell, nz = u - d, q = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz)
       normal[k * 4] = (nx * q * 0.5 + 0.5) * 255
       normal[k * 4 + 1] = (ny * q * 0.5 + 0.5) * 255
       normal[k * 4 + 2] = (nz * q * 0.5 + 0.5) * 255
       let around = 0
-      for (const [a, b] of ring) around += h[clamp(j + b, 0, n - 1) * n + clamp(i + a, 0, n - 1)]
+      if (i >= R * 3 && j >= R * 3 && i < n - R * 3 && j < n - R * 3) for (let o = 0; o < 8; o++) around += h[k + offsets[o]]
+      else for (const [a, b] of ring) around += h[clamp(j + b, 0, n - 1) * n + clamp(i + a, 0, n - 1)]
       normal[k * 4 + 3] = clamp(0.85 - (around / 8 - h[k]) * 0.17, 0.25, 1) * 255
     }
   }
@@ -368,6 +413,10 @@ function blurred(h, n, cell) {
     for (let b = -R; b <= R; b += pace) for (let a = -R; a <= R; a += pace) { s += h[clamp(Math.round(j / (m - 1) * (n - 1)) + b, 0, n - 1) * n + clamp(Math.round(i / (m - 1) * (n - 1)) + a, 0, n - 1)]; c++ }
     low[j * m + i] = s / c
   }
+  return low
+}
+function broad(low) {
+  const m = 65
   return (x, z) => {
     const gx = clamp((x + HALF) / (2 * HALF) * (m - 1), 0, m - 1.001), gz = clamp((z + HALF) / (2 * HALF) * (m - 1), 0, m - 1.001)
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, e = (t) => t * t * (3 - 2 * t), k = j * m + i
@@ -380,16 +429,18 @@ const hill = (x, z) => 3.2 + 0.125 * softRamp(Math.min(54, x - 14)) + 0.165 * so
 const upper = (x, z) => 1 - smooth(-2, 32, z - 0.3 * (x - FIELD[0]))
 /** The hillside before it is cut into steps, in units of one step. It settles into the natural ground at the rim. */
 function hillside(x, z, natural) {
-  const rim = smooth(18, 42, Math.hypot((x - FIELD[0]) * 0.92, z - FIELD[1])) * (1 - upper(x, z))
-  return (mix(hill(x, z), natural(x, z) + 0.6, rim) + 1.3 * (1 - 0.75 * rim) * (noise(x * 0.12 + 40, z * 0.12 + 30) - 0.5)) / STEP
+  const rim = smooth(18, 42, flat((x - FIELD[0]) * 0.92, z - FIELD[1])) * (1 - upper(x, z))
+  return ((rim > 0 ? mix(hill(x, z), natural(x, z) + 0.6, rim) : hill(x, z)) + 1.3 * (1 - 0.75 * rim) * (noise(x * 0.12 + 40, z * 0.12 + 30) - 0.5)) / STEP
 }
 
 /** Long, curved plots along the contours, as in Yamakoshi: a grass bank, an earth ridge, then a flat field or pond. */
-function terraces(subjects, natural) {
-  const plots = new Map()
+function terraceRules(natural, plots) {
+  const steps = new Map()
   const plot = (level, x, z) => {
     // Position along the contour decides where one plot ends and the next begins.
-    const s = rng(level * 7349 + 11), size = 11 + s() * 10, shift = s() * 40
+    let step = steps.get(level)
+    if (!step) { const s = rng(level * 7349 + 11); step = { size: 11 + s() * 10, shift: s() * 40 }; steps.set(level, step) }
+    const { size, shift } = step
     const t = (x * 0.53 + z * 0.848 + 3 * (noise(x * 0.1 + 9, z * 0.1) - 0.5) + shift) / size, id = Math.floor(t)
     const key = level * 1000 + id
     let p = plots.get(key)
@@ -401,12 +452,14 @@ function terraces(subjects, natural) {
     return [p, Math.min(t - id, 1 - t + id) * size]
   }
   function at(x, z) {
+    const a = (x - FIELD[0]) * 0.92, b = z - FIELD[1], far = a * a + b * b
+    if (far > 42.1 * 42.1) return null
     const wob = 5 * (noise(x * 0.09, z * 0.09) - 0.5)
-    let w = 1 - smooth(33, 39.5, Math.hypot((x - FIELD[0]) * 0.92, z - FIELD[1]) + wob)
+    let w = 1 - smooth(33, 39.5, flat(a, b) + wob)
     if (w <= 0) return null
     for (const [a, b] of FIELD_HOUSES) w *= smooth(1.4, 3.2, Math.hypot(x - a, z - b))
     const s = hillside(x, z, natural), e = 0.3, level = Math.floor(s), f = s - level
-    const steep = Math.max(0.12, Math.hypot(hillside(x + e, z, natural) - s, hillside(x, z + e, natural) - s) / e)
+    const steep = Math.max(0.12, flat(hillside(x + e, z, natural) - s, hillside(x, z + e, natural) - s) / e)
     const [p, end] = plot(level, x, z)
     const outer = f / steep, inner = (1 - f) / steep, bank = Math.min(0.85, 0.42 / steep)
     const ridge = Math.min(outer - bank - 0.42, end - 0.24)
@@ -416,6 +469,11 @@ function terraces(subjects, natural) {
     const y = (level - 1 + smooth(0, bank, outer)) * STEP + rim - (p.kind === RICE ? 0 : 0.09) * smooth(0, 0.2, edge)
     return { y, keep: w, edge, outer: Math.max(0, outer - bank), bank: 1 - smooth(bank * 0.8, bank * 1.1, outer), plot: p }
   }
+  return { at, plots }
+}
+/** Lays out the plots, and gives each one to a subject. */
+function terraces(subjects, natural) {
+  const rules = terraceRules(natural, new Map()), { at, plots } = rules
   // A plot takes the subject nearest to its middle; the plot under a label always takes that subject.
   for (let z = FIELD[1] - 45; z < FIELD[1] + 45; z += 0.5) for (let x = FIELD[0] - 46; x < FIELD[0] + 46; x += 0.5) {
     const f = at(x, z)
@@ -429,22 +487,31 @@ function terraces(subjects, natural) {
     })
   }
   subjects.forEach((u, i) => { const f = at(...u.at); if (f) { f.plot.subject = i; if (f.plot.kind === POND) f.plot.kind = PADDY } })
-  return { at }
+  return rules
 }
 
-/** The fine ground for the terraces: heights, and for each point its plot, color, and distance to the edge. */
-function terracePatch({ m, n, h, mask, farmed, fields, subjects }) {
-  const { at: [cx, cz], half } = TERRACE, cell = 2 * half / (m - 1), coarse = 2 * HALF / (n - 1)
-  const height = new Float32Array(m * m), paint = new Uint8Array(m * m * 4), plot = new Uint8Array(m * m * 4), cover = new Uint8Array(m * m * 4)
-  const subject = new Int8Array(m * m).fill(-1)
-  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-    const x = cx - half + i * cell, z = cz - half + j * cell, k = j * m + i
-    const gx = (x + HALF) / coarse, gz = (z + HALF) / coarse, a = gx | 0, b = gz | 0, u = gx - a, v = gz - b, g = b * n + a
-    const read = (data, stride = 1, o = 0) => (data[g * stride + o] * (1 - u) + data[(g + 1) * stride + o] * u) * (1 - v) + (data[(g + n) * stride + o] * (1 - u) + data[(g + n + 1) * stride + o] * u) * v
-    height[k] = read(h)
-    for (let c = 0; c < 4; c++) cover[k * 4 + c] = read(mask, 4, c)
-    const f = fields.at(x, z), keep = read(farmed)
-    if (!f || keep <= 0) continue
+/** Value between four neighbours of a grid. */
+const between = (data, k, right, down, u, v) => (data[k] * (1 - u) + data[k + right] * u) * (1 - v) + (data[k + down] * (1 - u) + data[k + down + right] * u) * v
+
+/** What `terraceRows` needs to make rows `from` to `to` of the fine ground: the part of the wide land under it, and the plots. */
+export function patchJob({ n, h, mask, farmed, low, plots, patchSize: m, subjects }, from = 0, to = m) {
+  const { at: [, cz], half } = TERRACE, coarse = 2 * HALF / (n - 1), first = Math.floor((cz - half + HALF) / coarse), end = Math.ceil((cz + half + HALF) / coarse) + 2
+  const rows = (data, stride = 1) => data.slice(first * n * stride, end * n * stride)
+  return { m, n, from, to, first, h: rows(h), mask: rows(mask, 4), farmed: rows(farmed), low, plots, subjects }
+}
+
+/** Rows of the fine ground for the terraces: heights, and for each point its plot, color, and distance to the edge. */
+export function terraceRows({ m, n, from, to, first, h, mask, farmed, low, plots, subjects }) {
+  const { at: [cx, cz], half } = TERRACE, cell = 2 * half / (m - 1), coarse = 2 * HALF / (n - 1), size = m * (to - from), fields = terraceRules(broad(low), plots)
+  const height = new Float32Array(size), paint = new Uint8Array(size * 4), plot = new Uint8Array(size * 4), cover = new Uint8Array(size * 4)
+  const subject = new Int8Array(size).fill(-1)
+  for (let j = from; j < to; j++) for (let i = 0; i < m; i++) {
+    const x = cx - half + i * cell, z = cz - half + j * cell, k = (j - from) * m + i
+    const gx = (x + HALF) / coarse, gz = (z + HALF) / coarse, a = gx | 0, b = gz | 0, u = gx - a, v = gz - b, g = (b - first) * n + a
+    height[k] = between(h, g, 1, n, u, v)
+    for (let c = 0; c < 4; c++) cover[k * 4 + c] = between(mask, g * 4 + c, 4, n * 4, u, v)
+    const keep = between(farmed, g, 1, n, u, v), f = keep > 0 && fields.at(x, z)
+    if (!f) continue
     height[k] = mix(height[k], f.y, smooth(0.1, 0.9, keep))
     const inside = smooth(0.55, 0.9, keep)
     cover[k * 4 + 1] = smooth(-0.06, 0.2, f.edge) * inside * 255
@@ -457,13 +524,21 @@ function terracePatch({ m, n, h, mask, farmed, fields, subjects }) {
     plot[k * 4 + 2] = clamp(f.outer / 8) * 255
     plot[k * 4 + 3] = f.plot.seed * 255
   }
+  return { m, from, h: height, mask: cover, paint, plot, subject }
+}
+
+/** Puts the rows together into the whole fine ground. */
+export function joinPatch(parts) {
+  const { m } = parts[0], { at: [cx, cz], half } = TERRACE, cell = 2 * half / (m - 1)
+  const whole = (k, kind, stride) => { if (parts.length === 1) return parts[0][k]; const all = new kind(m * m * stride); for (const p of parts) all.set(p[k], p.from * m * stride); return all }
+  const height = whole('h', Float32Array, 1)
   const heightAt = (x, z) => {
     const gx = (x - cx + half) / cell, gz = (z - cz + half) / cell
     if (gx < 1 || gz < 1 || gx > m - 2 || gz > m - 2) return null
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * m + i
     return height[k] * (1 - u) * (1 - v) + height[k + 1] * u * (1 - v) + height[k + m] * (1 - u) * v + height[k + m + 1] * u * v
   }
-  return { n: m, h: height, normal: surface(height, m, cell), mask: cover, paint, plot, subject, heightAt }
+  return { n: m, h: height, normal: surface(height, m, half), mask: whole('mask', Uint8Array, 4), paint: whole('paint', Uint8Array, 4), plot: whole('plot', Uint8Array, 4), subject: whole('subject', Int8Array, 1), heightAt }
 }
 
 /** Where each subject's label stands: the point in its own fields nearest to the wished-for one. */
@@ -495,15 +570,15 @@ function species({ x, z, y, up, shore, nearHouse, open, chance }) {
 // ---- the mountain of the diary ----
 /** Would something of a radius and height at x, z hide a lantern from the diary camera? */
 function hider({ groundAt, lanterns, views }) {
-  const eyes = views.slice(0, 2)
+  const sights = views.slice(0, 2).flatMap((eye) => lanterns.map(([x, y, z]) => ({ x, y, z, dx: eye[0] - x, dz: eye[2] - z, rise: eye[1] - y, l: flat(eye[0] - x, eye[2] - z) })))
   return (x, z, radius, tall) => {
     const y = groundAt(x, z)
-    return eyes.some((eye) => lanterns.some(([lx, ly, lz]) => {
-      const dx = eye[0] - lx, dz = eye[2] - lz, l = Math.hypot(dx, dz), t = ((x - lx) * dx + (z - lz) * dz) / l
-      if (t < -radius || t > l) return false
-      const side = Math.abs((x - lx) * dz - (z - lz) * dx) / l, sight = ly + 0.6 + (eye[1] - ly) * Math.max(0, t) / l
+    return sights.some((s) => {
+      const t = ((x - s.x) * s.dx + (z - s.z) * s.dz) / s.l
+      if (t < -radius || t > s.l) return false
+      const side = Math.abs((x - s.x) * s.dz - (z - s.z) * s.dx) / s.l, sight = s.y + 0.6 + s.rise * Math.max(0, t) / s.l
       return side < radius + 0.35 && y + tall > sight - 0.5
-    }))
+    })
   }
 }
 
@@ -650,7 +725,7 @@ function placeLife({ groundAt, up, river, trail, farmed, houses, clear, fields }
 }
 
 /** Broad ground height, and how the wind meets it, so the sea of clouds piles up and thins around the hills. */
-function cloudDrape(h, n) {
+export function cloudDrape(h, n) {
   const m = 128, step = 2 * HALF / m, tall = new Float32Array(m * m), out = new Uint8Array(m * m * 4)
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     let s = 0
@@ -678,18 +753,19 @@ export function buildCloudNoise(s = 48) {
     for (let i = 0; i < v.length; i++) v[i] = r()
     return [f, a, v]
   })
-  const e = (t) => t * t * (3 - 2 * t)
-  for (let z = 0, k = 0; z < s; z++) for (let y = 0; y < s; y++) for (let x = 0; x < s; x++, k++) {
-    let sum = 0
-    for (const [f, a, v] of layers) {
-      const X = (x / s) * f, Y = (y / s) * f, Z = (z / s) * f
-      const i = X | 0, j = Y | 0, l = Z | 0, u = e(X - i), w = e(Y - j), q = e(Z - l)
-      const i1 = (i + 1) % f, j1 = (j + 1) % f, l1 = (l + 1) % f
-      const g = (a1, b1, c1) => v[(c1 * f + b1) * f + a1]
-      const p = (c1) => mix(mix(g(i, j, c1), g(i1, j, c1), u), mix(g(i, j1, c1), g(i1, j1, c1), u), w)
-      sum += a * mix(p(l), p(l1), q)
+  const sum = new Float64Array(s * s * s)
+  for (const [f, a, v] of layers) {
+    // The same steps along each axis: the two neighbours and the weight between them.
+    const low = [], high = [], part = []
+    for (let i = 0; i < s; i++) { const t = (i / s) * f, k = t | 0, u = t - k; low.push(k); high.push((k + 1) % f); part.push(u * u * (3 - 2 * u)) }
+    for (let z = 0, k = 0; z < s; z++) for (let y = 0; y < s; y++) {
+      const p = (low[z] * f + low[y]) * f, q = (low[z] * f + high[y]) * f, P = (high[z] * f + low[y]) * f, Q = (high[z] * f + high[y]) * f, w = part[y], d = part[z]
+      for (let x = 0; x < s; x++, k++) {
+        const i = low[x], j = high[x], u = part[x]
+        sum[k] += a * mix(mix(mix(v[p + i], v[p + j], u), mix(v[q + i], v[q + j], u), w), mix(mix(v[P + i], v[P + j], u), mix(v[Q + i], v[Q + j], u), w), d)
+      }
     }
-    out[k] = clamp(sum) * 255
   }
+  for (let k = 0; k < sum.length; k++) out[k] = clamp(sum[k]) * 255
   return { s, data: out }
 }

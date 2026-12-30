@@ -20,14 +20,14 @@ The page is a WebGL2 landscape that moves from dawn to night as you scroll. Each
 
 ## Files
 
-- `assets/world.js` generates the terrain and places objects. `assets/worker.js` runs it off the main thread.
+- `assets/world.js` generates the terrain and places objects. `assets/worker.js` runs it off the main thread, in one builder and two or three helpers. The builder does not wait for the diary: only the lanterns and the forest depend on the number of posts, so they come last. A post that arrives later still gets its lantern, and the others move up slowly to make room.
 - `assets/models.js` builds the meshes, and `assets/life.js` moves the animals and the boat.
 - `assets/camera.js` holds the camera path, and `assets/sky.js` the pole, the stars, and the moon.
 - `assets/shaders.js` holds the GLSL, and `assets/main.js` handles rendering and labels.
 - `assets/posts-*.json` are the saved post lists, one per language. The page adds newer posts from the diary's `llms.txt` when it can.
 - `assets/score.js` composes the music in the browser, and `assets/sound.js` is its switch. Music is off by default.
 - `assets/analytics.js` loads Google Analytics on geeknees.com only. `privacy/index.html` explains what it collects.
-- `tools/pages.mjs` writes the English (`/`), Japanese (`/ja/`), and Chinese (`/zh/`) pages and `sitemap.xml`. Edit text there, then run `node tools/pages.mjs`.
+- `tools/pages.mjs` writes the English (`/`), Japanese (`/ja/`), and Chinese (`/zh/`) pages and `sitemap.xml`. Edit text there, then run `node tools/pages.mjs`. It also lists the modules that the browser should fetch at once.
 - `tools/world.test.mjs` checks the generated landscape. Run `node --test tools/world.test.mjs`.
 - `assets/fonts/` holds subsets with only the characters in use: Gloock, Kaisei Tokumin, Noto Serif SC, Instrument Sans, and Zen Kaku Gothic New, all under the SIL Open Font License (`assets/fonts/OFL-*.txt`). New characters fall back to system fonts until the subsets are rebuilt.
 

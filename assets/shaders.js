@@ -371,12 +371,12 @@ void main(){
 }`
 
 export const glowVS = head + scene + `
-layout(location=0) in vec3 iP; layout(location=1) in float iI;
+layout(location=0) in vec3 iP; layout(location=1) in float iI; layout(location=2) in float iA;
 uniform vec2 uRes; uniform float uHot; out vec2 vQ; out float vA; out float vD; out vec2 vS;
 void main(){
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vec4 p = uVP * vec4(iP, 1.);
   float hot = iI == uHot ? 1. : 0.;
-  float size = (1.9 + hot * 2.6) * (.94 + .06 * sin(uTime * 2.2 + iI * 5.)); vQ = c; vA = 1. + hot * 1.6; vD = p.w;
+  float size = (1.9 + hot * 2.6) * (.94 + .06 * sin(uTime * 2.2 + iI * 5.)); vQ = c; vA = (1. + hot * 1.6) * iA; vD = p.w;
   float px = max(size * 2.75 * uRes.y / p.w, 7.);
   p.xy += c * px / uRes * p.w; gl_Position = p; vS = p.xy / p.w * .5 + .5;
 }`
