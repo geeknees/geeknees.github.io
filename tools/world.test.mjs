@@ -96,6 +96,13 @@ test('the first scene keeps its composition: the mountain left of the middle, op
   }
 })
 
+test('the lanterns are faint at dawn, fainter by the diary scene, and bright only toward night', () => {
+  const lamps = [...main.matchAll(/\{ p: (\d), time: .*? lamp: ([\d.]+)/g)].map((m) => +m[2])
+  assert.equal(lamps.length, 5)
+  assert.ok(lamps[0] >= 0.3 && lamps[0] <= 0.42)
+  assert.deepEqual(lamps.slice(1), [0.24, 0, 0.55, 1.15])
+})
+
 test('there are at most half as many houses as before, in the whole land and in each scene', () => {
   assert.ok(world.houses.length >= 2 && world.houses.length <= 9)
   // Before: 18 in all, and 7, 12, and 5 inside the frame of the wide textbook, experiment, and last scenes.
