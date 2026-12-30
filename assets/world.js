@@ -365,8 +365,6 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   const shadeOf = (x, z, radius) => splat(null, x, z, radius, (k, d) => { const f = 1 - d / radius; mask[k * 4 + 1] = Math.min(255, mask[k * 4 + 1] + f * 190) })
   for (let i = 0; i < trees.length; i += 6) shadeOf(trees[i], trees[i + 2], 2.6)
   for (const [x, , z] of [...woods.giants, sacred.sugi]) shadeOf(x, z, 5.5)
-  const canopy = new Float32Array(n * n * 2)
-  for (let k = 0; k < n * n; k++) { canopy[k * 2] = h[k]; canopy[k * 2 + 1] = mask[k * 4 + 1] / 255 }
 
   // Chosen last, in a place the trees and rocks left free.
   const ledge = wolfLedge(land, sacred, Array.from({ length: trees.length / 6 }, (_, i) => trees.slice(i * 6, i * 6 + 6)))
@@ -374,7 +372,7 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   life.animals.push({ kind: 'wolf', from: ledge, to: ledge, scale: 1.05, period: 60, seed: 0.4 })
 
   return {
-    n, h, normal, mask, patch, groundAt, heightAt, canopy, lanterns, houses, sacred, woods, life, signs: signposts(patch, subjects), trailLine, river, trail, farmed,
+    n, h, normal, mask, patch, groundAt, heightAt, lanterns, houses, sacred, woods, life, signs: signposts(patch, subjects), trailLine, river, trail, farmed,
     trees: new Float32Array(trees), drape: cloudDrape(h, n), riverLines, fbm
   }
 }

@@ -1,6 +1,6 @@
 // ABOUTME: GLSL sources for the landscape: terrain, objects, clouds, and the final grade.
 // ABOUTME: One wind function moves the trees, rice, water, and clouds together.
-import { WIND, MOUNTAIN, FIELD } from './world.js'
+import { WIND, MOUNTAIN, FIELD, LAKE_LEVEL } from './world.js'
 import { PALETTE } from './models.js'
 import { CASSIOPEIA, star } from './sky.js'
 
@@ -80,8 +80,7 @@ void main(){
 }`
 
 const ground = scene + shadow + hash + wind + strata + mist + out0 + `
-uniform sampler2D uHeight, uNormal, uMask, uWideMask, uWideNormal, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
-vec2 at(vec2 p){ float n = float(textureSize(uHeight, 0).x); return ((p / uHalf * .5 + .5) * (n - 1.) + .5) / n; }
+uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
 vec2 here(vec2 p){ float n = float(textureSize(uNormal, 0).x); return (((p - uArea.xy) / uArea.z * .5 + .5) * (n - 1.) + .5) / n; }
 vec3 ripple(vec2 w, float size){
   float e = .12, t = uTime;
@@ -98,33 +97,19 @@ vec3 moonlight(vec3 p, vec3 v, vec3 n){
   return vec3(.86, .92, 1.) * uMoon * shade(p + vec3(0., .1, 0.), .002) * (exp(-dot(d, d) / .0011) * 1.15 + path * (.05 + glint * .7));
 }
 // Still, clear water: a mirror of the hills and the sky, broken only where a gust passes.
+// uMirror holds the land upside down below the lake, drawn from the same camera; alpha is 0 where there is only sky.
 vec3 waterColor(vec3 p, vec3 v){
-  float breeze = gust(p.xz);
-  vec3 n = ripple(p.xz, .012 + .2 * smoothstep(.5, .95, breeze));
-  vec3 r = reflect(v, n); r.y = abs(r.y) + .01;
-  vec3 c = sky(r); float len = .5, before = 0.; bool hit = false; vec2 g = vec2(0.);
-  for (int i = 0; i < 44; i++) {
-    vec3 q = p + r * len; if (q.y > 52. || any(greaterThan(abs(q.xz), vec2(uHalf)))) break;
-    // The red channel is the ground and the green one the trees on it.
-    g = textureLod(uHeight, at(q.xz), 0.).rg;
-    if (q.y < g.r + g.g * 1.7) { hit = true; break; }
-    before = len; len *= 1.1; len += .24;
-  }
-  if (hit) {
-    for (int i = 0; i < 4; i++) {
-      float m = (before + len) * .5; vec3 q = p + r * m; vec2 k = textureLod(uHeight, at(q.xz), 0.).rg;
-      if (q.y < k.r + k.g * 1.7) { len = m; g = k; } else before = m;
-    }
-    vec3 q = p + r * len; vec4 nt = textureLod(uWideNormal, at(q.xz), 0.); vec3 m = normalize(nt.xyz * 2. - 1.);
-    vec3 base = mix(vec3(.07, .09, .032), strata(q.y, .3), smoothstep(.18, .4, 1. - m.y) * smoothstep(4., 9., q.y));
-    base = mix(base, vec3(.022, .042, .018) * (.7 + .6 * vn(q.xz * 1.7 + q.y)), smoothstep(.15, .5, g.g));
-    vec3 l = uSunC * max(dot(m, uSun), 0.) + uAmb * (.55 + .45 * m.y) * nt.a + uHor * .12;
-    c = base * l * .75 + vec3(1., .5, .16) * textureLod(uWideMask, at(q.xz), 0.).a * uLamp * 1.1;
-    // The water itself is fogged later, so its image needs only part of the haze.
-    c = mix(c, fogged(c, q), .3);
-  }
+  float broken = smoothstep(.5, .95, gust(p.xz));
+  vec3 n = ripple(p.xz, .012 + .2 * broken);
+  vec3 r = reflect(v, n); r.y = max(abs(r.y), .01);
   float s = max(dot(r, uSun), 0.);
-  if (!hit) c += uSunC * (pow(s, 500.) * 9. + pow(s, 60.) * .25) * step(uMoon, 1e-4);
+  vec3 c = sky(r) + uSunC * (pow(s, 500.) * 9. + pow(s, 60.) * .25) * step(uMoon, 1e-4);
+  vec4 q = uVP * vec4(p + vec3(r.x, -r.y, r.z) * 25., 1.); vec2 uv = q.xy / q.w * .5 + .5, e = (.5 + 1.6 * broken) / vec2(textureSize(uMirror, 0));
+  vec4 land = .25 * (texture(uMirror, uv + e) + texture(uMirror, uv - e) + texture(uMirror, uv + vec2(e.x, -e.y)) + texture(uMirror, uv + vec2(-e.x, e.y)));
+  // The image is true at the level of the lake. Rivers climb away from it, so there it fades into the green of the banks.
+  land = mix(land, vec4(vec3(.02, .034, .016) * (uAmb * 1.6 + uSunC * .3), 1.) * .4, smoothstep(1.2, 4., p.y - ${f(LAKE_LEVEL)}));
+  land.rgb *= .85 / (1. + land.rgb); // lamps stay softer than the real ones
+  c = c * (1. - land.a) + land.rgb;
   float fr = .3 + .7 * pow(1. - max(dot(-v, n), 0.), 2.4);
   return mix(vec3(.008, .034, .036) * (uAmb * 3. + uSunC * .4), c, fr) + moonlight(p, v, n) * (.35 + .65 * fr);
 }
@@ -161,12 +146,13 @@ vec3 terrace(vec3 p, vec3 v, vec4 plot, vec3 tint, vec3 light, float mid, float 
   return mix(rice * light, water, wet);
 }
 `
-const terrainMain = (terraced) => `
+const terrainMain = (terraced, mirrored) => `
 void main(){
+  ${mirrored ? `if (vP.y < ${f(LAKE_LEVEL + 0.03)}) discard;` : ''}
   vec2 uv = here(vP.xz);
   vec4 nt = texture(uNormal, uv), m = texture(uMask, uv);
   vec3 v = normalize(vP - uCam); float dist = length(vP - uCam);
-  if (m.b > .5) { o = vec4(fogged(waterColor(vP, v), vP), 1.); return; }
+  ${mirrored ? '// Rivers lie above the lake, so from below they would cover the sky; steep wet cells are shore.\n  if (m.b > .5 && nt.y > .97) discard;' : 'if (m.b > .5) { o = vec4(fogged(waterColor(vP, v), vP), 1.); return; }'}
   vec3 n = normalize(nt.xyz * 2. - 1.);
   float near = 1. - smoothstep(30., 130., dist), slope = 1. - n.y;
   float mid = vn(vP.xz * .7), breeze = gust(vP.xz);
@@ -211,7 +197,7 @@ void main(){
   c = mix(c, mix(vec3(.052, .085, .022), vec3(.12, .15, .04), mid * .6 + fine * .4) * (.85 + .25 * breeze), paint.a * .9);
   c = mix(c, mix(vec3(.17, .135, .08), vec3(.12, .13, .05), smoothstep(.45, .7, mid)) * (.8 + .4 * fine), worked * (1. - paint.a) * (1. - m.g) * .85);` : ''}
   c = mix(c, vec3(.36, .29, .19) * (.8 + .4 * fine), m.r * .85);
-  c = mix(c, vec3(.2, .17, .12), smoothstep(.02, .5, m.b));
+  c = mix(c, ${mirrored ? 'vec3(.07, .075, .045)' : 'vec3(.2, .17, .12)'}, smoothstep(.02, .5, m.b));
   float ndl = max(dot(n, uSun), 0.), sh = ndl > 0. ? shade(vP, .0011) : 0.;
   vec3 l = uSunC * ndl * sh + uAmb * (.55 + .45 * n.y) * nt.a + uHor * .12 * nt.a;
   vec3 col = c * (l + lamp);
@@ -220,6 +206,8 @@ void main(){
   o = vec4(fogged(col, vP), 1.);
 }`
 export const terrainFS = head + ground + terrainMain(false)
+/** The land as the lake sees it: without the lake itself. */
+export const mirrorFS = head + ground + terrainMain(false, true)
 export const fieldFS = head + ground + field + terrainMain(true)
 
 // Kinds: 0 trees, 1 buildings and rocks, 2 lanterns, 3 things that move.
