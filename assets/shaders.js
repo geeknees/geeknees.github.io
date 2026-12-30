@@ -233,9 +233,9 @@ void main(){
   if (uKind == 0) {
     vec3 a = mix(uLeafA, uLeafB, vK.y);
     a = mix(a, uLeafC, smoothstep(1. - uTurned, 1.02 - uTurned * .8, fract(vK.y * 7.31)));
-    // Leaves darken toward the root of each spray, so the crown has depth.
-    a *= (1. - 1.7 * min(vK.x, .45)) * (.62 + .76 * vn(vec2(vP.x + vP.z, vP.y * 1.3 + vP.z * .4) * 3.1));
-    c = vK.x > 1.5 ? vec3(.62, .19, .02) : vK.x > .5 ? uBark * (.5 + .9 * vn(vec2((vP.x - vP.z) * 9., vP.y * 1.3))) : a; ao = .3 + .7 * smoothstep(0., 1.7, vK.z);
+    // Smooth, plain surfaces: only a broad change of tone across the crown and up the trunk.
+    a *= .62 + .4 * vn(vec2(vP.x + vP.z, vP.y * 1.3 + vP.z * .4) * 1.4);
+    c = vK.x > 1.5 ? vec3(.62, .19, .02) : vK.x > .5 ? uBark * (.7 + .4 * smoothstep(0., 1.2, vK.z)) : a; ao = .45 + .55 * smoothstep(0., 1.7, vK.z);
     if (vK.x > .5 && vK.x < 1.5) c = mix(c, vec3(.045, .07, .018), uMossy * smoothstep(.9, 0., vK.z));
   } else {
     if (dot(n, v) > .3) n = -n;
@@ -249,12 +249,12 @@ void main(){
       n = normalize(n + vec3(hx, hy, hx * .7) * .6); c *= .72 + .42 * h0;
       c = mix(c, vec3(.07, .085, .03), smoothstep(.6, .95, n.y) * .6 * smoothstep(40., 26., vP.y));
     }
-    float mossy = 0., grain = vn(vec2(vP.x - vP.z, vP.y) * 2.3);
-    if (vK.x > 18.5 && vK.x < 19.5) { c *= .45 + .95 * vn(vec2(atan(vN.z, vN.x) * 6., vP.y * .6)); mossy = smoothstep(3.4, -.2, vK.z + grain * 1.6 - max(n.y, 0.) * 2.); }
+    float mossy = 0., grain = vn(vec2(vP.x - vP.z, vP.y) * 1.1);
+    if (vK.x > 18.5 && vK.x < 19.5) { c *= .8 + .35 * vn(vec2(atan(vN.z, vN.x) * 2., vP.y * .5)); mossy = smoothstep(3.4, -.2, vK.z + grain * 1.6 - max(n.y, 0.) * 2.); }
     if (vK.x > 3.5 && vK.x < 4.5) mossy = smoothstep(-.25, .5, n.y + (grain - .5) * .9);
     if (vK.x > 24.5 && vK.x < 25.5) mossy = smoothstep(-.1, .6, n.y + (grain - .5) * .9) * .9;
-    if (mossy > 0.) c = mix(c, mix(vec3(.022, .042, .012), vec3(.066, .1, .024), vn(vec2(vP.x + vP.y, vP.z - vP.y) * 6.)), mossy * .92);
-    if (vK.x > 20.5 && vK.x < 21.5) c *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 4.5);
+    if (mossy > 0.) c = mix(c, mix(vec3(.022, .042, .012), vec3(.066, .1, .024), vn(vec2(vP.x + vP.y, vP.z - vP.y) * 1.6)), mossy * .92);
+    if (vK.x > 20.5 && vK.x < 21.5) c *= .8 + .4 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 1.2);
   }
   float ndl = dot(n, uSun), sh = shade(vP + n * .08, .0014);
   float wrap = uKind == 0 ? max(ndl * .75 + .25, 0.) : max(ndl, 0.);

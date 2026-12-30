@@ -10,13 +10,13 @@ const TAU = Math.PI * 2
 export const TAG = {
   wall: 0, roof: 1, stone: 2, lit: 3, mossy: 4, wood: 5, rope: 6, paper: 7, rock: 8, white: 9, black: 10,
   fox: 11, deer: 12, tanuki: 13, red: 14, robe: 15, rabbit: 16, green: 17, copper: 18, bark: 19, beak: 20, foliage: 21, wolf: 22, wolfDark: 23, wolfPale: 24,
-  log: 25, dead: 26, dusk: 27
+  log: 25
 }
 export const PALETTE = [
   [0.42, 0.38, 0.31], [0.085, 0.08, 0.085], [0.3, 0.28, 0.25], [0.5, 0.4, 0.25], [0.12, 0.115, 0.1], [0.17, 0.105, 0.06], [0.5, 0.39, 0.19], [0.78, 0.76, 0.7],
   [0.185, 0.17, 0.152], [0.74, 0.74, 0.72], [0.03, 0.03, 0.035], [0.44, 0.17, 0.045], [0.27, 0.145, 0.065], [0.15, 0.115, 0.08], [0.46, 0.06, 0.035], [0.52, 0.46, 0.33],
   [0.33, 0.25, 0.17], [0.03, 0.12, 0.07], [0.12, 0.2, 0.16], [0.15, 0.085, 0.052], [0.5, 0.34, 0.08], [0.035, 0.07, 0.03],
-  [0.2, 0.165, 0.12], [0.085, 0.072, 0.058], [0.34, 0.29, 0.22], [0.1, 0.065, 0.04], [0.32, 0.29, 0.25], [0.014, 0.03, 0.014]
+  [0.2, 0.165, 0.12], [0.085, 0.072, 0.058], [0.34, 0.29, 0.22], [0.1, 0.065, 0.04]
 ]
 export const HEAD = 32, LEG_A = 64, LEG_B = 96, WING = 128
 
@@ -57,9 +57,12 @@ const GOLD = (1 + Math.sqrt(5)) / 2
 const ICO = [[-1, GOLD, 0], [1, GOLD, 0], [-1, -GOLD, 0], [1, -GOLD, 0], [0, -1, GOLD], [0, 1, GOLD], [0, -1, -GOLD], [0, 1, -GOLD], [GOLD, 0, -1], [GOLD, 0, 1], [-GOLD, 0, -1], [-GOLD, 0, 1]].map(norm)
 const FACES = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
 const rough = (d, s) => 1 + 0.16 * Math.sin(d[0] * 5.1 + s * 3) * Math.cos(d[2] * 4.3 + s) + 0.08 * Math.sin(d[1] * 7 + s * 2)
-function clump(o, c, r, seed, tag = 0, center = [0, 1, 0]) {
-  for (const f of FACES) for (const i of f) {
-    const d = ICO[i], k = rough(d, seed), p = [c[0] + d[0] * r[0] * k, c[1] + d[1] * r[1] * k, c[2] + d[2] * r[2] * k]
+const ROUND = FACES.flatMap(([a, b, c]) => { const [p, q, r] = [ICO[a], ICO[b], ICO[c]], m = (u, v) => norm(u.map((x, i) => x + v[i])), [x, y, z] = [m(p, q), m(q, r), m(r, p)]; return [[p, x, z], [x, q, y], [z, y, r], [x, y, z]] })
+const COARSE = FACES.map((f) => f.map((i) => ICO[i]))
+/** `fine` gives the same shape a rounder outline; the coarse one is a little larger, so both look equally big. */
+function clump(o, c, r, seed, tag = 0, center = [0, 1, 0], fine = false) {
+  for (const f of fine ? ROUND : COARSE) for (const d of f) {
+    const k = rough(d, seed) * (fine ? 1 : 1.07), p = [c[0] + d[0] * r[0] * k, c[1] + d[1] * r[1] * k, c[2] + d[2] * r[2] * k]
     // Normals lean away from the middle of the whole crown, so the clumps shade as one tree.
     o.push(...p, tag, ...norm([d[0] + (p[0] - center[0]) * 0.6, d[1] + (p[1] - center[1]) * 0.6, d[2] + (p[2] - center[2]) * 0.6]))
   }
@@ -75,7 +78,7 @@ function skin(o, at, rows, seg, tag) {
   for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) for (const [a, b] of [[j, i], [j, i + 1], [j + 1, i], [j + 1, i], [j, i + 1], [j + 1, i + 1]]) put(a, b)
 }
 /** Rounded boulder with an uneven surface. */
-function boulder(o, c, r, seed, tag, seg = 9, rows = 6) {
+function boulder(o, c, r, seed, tag, seg = 8, rows = 5) {
   skin(o, (j, i) => {
     const a = i / seg * TAU, b = (1 - j / rows) * Math.PI, d = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)]
     const k = 1 + 0.17 * Math.sin(d[0] * 3.1 + seed * 5) * Math.cos(d[2] * 2.7 + seed) + 0.1 * Math.sin(d[1] * 5 + d[0] * 4 + seed * 2)
@@ -83,129 +86,81 @@ function boulder(o, c, r, seed, tag, seg = 9, rows = 6) {
   }, rows, seg, tag)
 }
 
-/** Sprays of leaves over a crown: each is a small triangle, dark at its root, so the outline is feathery and the inside is deep. */
-function sprays(o, c, r, count, size, seed, { droop = 0.25, center = [0, 1, 0], tag = 0, under = -0.45 } = {}) {
-  for (let k = 0; k < count; k++) {
-    const y = 1 - (1 - under) * (k + 0.5) / count, a = k * 2.39996 + seed, w = Math.sqrt(1 - y * y), d = [w * Math.cos(a), y, w * Math.sin(a)]
-    const m = rough(d, seed) * (0.86 + 0.2 * Math.abs(Math.sin(k * 12.9 + seed))), p = d.map((v, i) => c[i] + v * r[i] * m * 0.8)
-    const s = size * (0.75 + 0.5 * Math.abs(Math.sin(k * 7.7 + seed * 3))), t = norm([-Math.sin(a), 0.3 * Math.sin(k * 3.3), Math.cos(a)])
-    const out = norm([d[0] * r[0], d[1] * r[1] * 0.7 - droop * size, d[2] * r[2]])
-    const n = norm([d[0] + (p[0] - center[0]) * 0.6, d[1] + 0.35 + (p[1] - center[1]) * 0.4, d[2] + (p[2] - center[2]) * 0.6])
-    const root = tag || 0.42
-    o.push(...p.map((v, i) => v + t[i] * s * 0.62), root, ...n, ...p.map((v, i) => v + out[i] * s * 1.25), tag, ...n, ...p.map((v, i) => v - t[i] * s * 0.62), root, ...n)
+/** One smooth, bell-shaped tier of a conifer: a round tip, a full skirt, and a soft lower edge. */
+function bell(o, [x, y, z], r, tall, seg, fine) {
+  const profile = fine ? [[0, 1], [0.24, 0.86], [0.66, 0.42], [1, 0.05], [0.86, -0.06]] : [[0, 1.02], [0.62, 0.5], [1.05, 0]]
+  const at = ([w, h], i) => { const a = i / seg * TAU, k = r * w * (1 + 0.05 * Math.sin(a * 3 + y * 5)); return [x + Math.cos(a) * k, y + h * tall, z + Math.sin(a) * k] }
+  const put = ([w, h], i) => { const a = i / seg * TAU, up = h < 0 ? -0.5 : 0.35 + 0.9 * (1 - w); o.push(...at([w, h], i), 0, ...norm([Math.cos(a) * Math.min(1, w + 0.1), up, Math.sin(a) * Math.min(1, w + 0.1)])) }
+  for (let j = 0; j < profile.length - 1; j++) for (let i = 0; i < seg; i++) {
+    const [p, q] = [profile[j], profile[j + 1]]
+    put(p, i); put(q, i + 1); put(q, i)
+    if (j) { put(p, i); put(p, i + 1); put(q, i + 1) }
   }
 }
-/** The dark inside of a crown. */
-const heart = (o, c, r, seed, tag = 0.3) => clump(o, c, r.map((v) => v * 0.8), seed, tag, c)
 
-/** One ragged, drooping tier of a conifer. */
-function tier(o, c, r, rise, seg, seed, tag = 0) {
-  const p = (i) => { const q = i % seg, a = (q + seed * 0.37) / seg * TAU, w = r * (q % 2 ? 0.62 : 1.05) * (0.82 + 0.3 * Math.abs(Math.sin(q * 2.3 + seed * 1.7))); return [c[0] + Math.cos(a) * w, c[1] - (q % 2 ? 0 : r * 0.24), c[2] + Math.sin(a) * w] }
-  const top = [c[0] * 0.6, c[1] + rise, c[2] * 0.6]
-  for (let i = 0; i < seg; i++) for (const q of [top, p(i + 1), p(i)]) o.push(...q, q === top ? tag || 0.4 : tag, ...norm(q === top ? [0, 1, 0] : [q[0] - c[0], 0.55 * r, q[2] - c[2]]))
-}
-const sway = (k, by) => [Math.sin(k * 2.1) * by, Math.cos(k * 2.9) * by]
-
-/** Each species twice: a detailed mesh for trees near a camera and a light one for the rest. */
+/** Each species twice, in the same outline: a rounder mesh for trees near a camera and a light one for the rest. */
 function trees() {
-  const conifer = (tiers, seg, leaves) => {
-    const o = []
-    for (let k = 0; k < tiers; k++) { const f = k / (tiers - 1), [x, z] = sway(k + 1, 0.07); tier(o, [x, 0.42 + f * 1.55, z], 0.62 - f * 0.42 + 0.05 * Math.sin(k * 4), 0.75 - f * 0.12, seg, k + 1); if (leaves) sprays(o, [x, 0.5 + f * 1.55, z], [0.52 - f * 0.36, 0.16, 0.52 - f * 0.36], leaves, 0.13 - f * 0.04, k, { droop: 0.6, center: [0, f * 1.5, 0], under: -0.3 }) }
-    limb(o, [0, -0.2, 0], [0, 0.7, 0], 0.08, 0.055, 1, 4)
-    return o
-  }
-  // Cedar of the island: a stout bare trunk and an uneven crown of separate shelves.
-  const cedar = (shelves, seg, leaves) => {
-    const o = []
-    limb(o, [0, -0.25, 0], [0.02, 0.5, 0], 0.2, 0.115, 1, 6); limb(o, [0.02, 0.5, 0], [0, 2.7, 0], 0.115, 0.05, 1, 5)
-    for (let k = 0; k < shelves; k++) {
-      const f = k / (shelves - 1), [x, z] = sway(k * 1.3 + 2, 0.2 * (1 - f * 0.7)), y = 1.05 + f * 1.75
-      tier(o, [x, y, z], 0.56 - f * 0.27 + 0.07 * Math.sin(k * 5), 0.62, seg, k + 3)
-      if (leaves) sprays(o, [x, y + 0.12, z], [0.56 - f * 0.22, 0.17, 0.56 - f * 0.22], leaves, 0.11, k, { center: [0, y - 0.3, 0], under: -0.2 })
+  const build = (fine) => {
+    const seg = fine ? 11 : 6, bark = fine ? 7 : 3
+    const crown = (o, list, center) => { for (const [c, r, s] of list) clump(o, c, r, s, 0, center, fine) }
+    const conifer = [], cedar = [], broadleaf = [], persimmon = [], willow = [], pine = [], stewartia = []
+
+    // A wide tree of three full tiers.
+    for (const [y, tall, r] of [[0.4, 1.0, 0.64], [0.98, 0.88, 0.49], [1.5, 0.82, 0.32]]) bell(conifer, [0, y, 0], r, tall, seg, fine)
+    limb(conifer, [0, -0.2, 0], [0, 0.55, 0], 0.085, 0.07, 1, bark)
+
+    // Cedar of the island: a bare red-brown trunk under a tall, rounded crown.
+    for (const [y, tall, r, x] of [[1.0, 0.95, 0.46, 0.03], [1.5, 0.9, 0.41, -0.03], [2.0, 0.86, 0.33, 0.02], [2.46, 0.78, 0.23, 0]]) bell(cedar, [x, y, 0], r, tall, seg, fine)
+    limb(cedar, [0, -0.25, 0], [0, 1.2, 0], 0.15, 0.08, 1, bark)
+
+    // Evergreen oak: a broad dome of a few large, round clumps.
+    crown(broadleaf, [[[0, 1.5, 0], [0.6, 0.44, 0.58], 1], [[0.44, 1.2, 0.14], [0.46, 0.34, 0.46], 2], [[-0.42, 1.24, -0.12], [0.47, 0.35, 0.48], 3]], [0, 1.15, 0])
+    limb(broadleaf, [0, -0.25, 0], [0.03, 1.1, 0], 0.13, 0.08, 1, bark)
+
+    // Persimmon: small, open, with fruit left on the branches.
+    crown(persimmon, [[[0.2, 0.95, 0.06], [0.36, 0.3, 0.34], 5], [[-0.22, 0.88, -0.08], [0.33, 0.27, 0.34], 6], [[0, 1.16, -0.05], [0.29, 0.25, 0.28], 7]], [0, 0.9, 0])
+    limb(persimmon, [0, -0.1, 0], [0.03, 0.8, 0], 0.06, 0.04, 1, 4)
+    for (let k = 0; fine && k < 9; k++) {
+      const a = k * 2.4, y = 0.72 + (k * 0.37 % 1) * 0.5, w = 0.52 - Math.abs(y - 0.92) * 0.55, s = 0.05
+      const c = [Math.cos(a) * w, y, Math.sin(a) * w * 0.85], p = [[s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s]].map((v) => v.map((x, i) => x + c[i]))
+      for (let i = 0; i < 4; i++) { tri(persimmon, p[(i + 1) % 4], p[i], [c[0], c[1] + s, c[2]], 2); tri(persimmon, p[i], p[(i + 1) % 4], [c[0], c[1] - s, c[2]], 2) }
     }
-    return o
+
+    // Willow: a round head with long, soft lobes that hang to different heights.
+    crown(willow, [[[0, 1.42, 0], [0.62, 0.42, 0.62], 4]], [0, 1.1, 0])
+    for (let k = 0; k < 7; k++) { const a = k / 7 * TAU, low = 0.3 * Math.abs(Math.sin(k * 1.9)); crown(willow, [[[Math.cos(a) * 0.52, 0.98 + low * 0.5, Math.sin(a) * 0.52], [0.2, 0.56 - low * 0.5, 0.2], k]], [0, 1.1, 0]) }
+    limb(willow, [0, -0.1, 0], [0.05, 1.3, 0], 0.1, 0.06, 1, bark)
+
+    // Red pine: a leaning red trunk with flat, round cushions of needles.
+    crown(pine, [[[0.03, 1.86, 0], [0.44, 0.19, 0.42], 1], [[0.5, 1.33, 0.1], [0.36, 0.14, 0.33], 2], [[-0.3, 1.5, 0.08], [0.36, 0.15, 0.33], 3]], [0, 1.2, 0])
+    limb(pine, [0, -0.2, 0], [0.16, 0.85, 0.03], 0.085, 0.06, 1, bark); limb(pine, [0.16, 0.85, 0.03], [0.04, 1.75, 0], 0.06, 0.035, 1, 4)
+    limb(pine, [0.14, 1.0, 0], [0.5, 1.22, 0.1], 0.035, 0.02, 1, 3)
+
+    // Stewartia: a smooth red-brown trunk that forks low, with a small round crown on each branch.
+    limb(stewartia, [0, -0.2, 0], [0.05, 0.6, 0], 0.09, 0.07, 1, bark)
+    for (const [x, y, z, s] of [[0.36, 1.5, 0.14, 1], [-0.32, 1.66, -0.12, 2], [0.06, 1.95, -0.16, 3]]) { limb(stewartia, [0.05, 0.6, 0], [x, y, z], 0.05, 0.03, 1, 4); crown(stewartia, [[[x, y, z], [0.33, 0.25, 0.32], s]], [0, 1.45, 0]) }
+    return [conifer, cedar, broadleaf, persimmon, willow, pine, stewartia]
   }
-  // Evergreen oak: broad, overlapping domes of dark leaves on a leaning trunk.
-  const broadleaf = (leaves, size) => {
-    const o = [], mid = [0, 1.05, 0]
-    for (const [c, r, s] of [[[0.12, 1.72, -0.05], [0.42, 0.22, 0.4], 1], [[0.55, 1.36, 0.16], [0.44, 0.2, 0.4], 2], [[-0.44, 1.5, -0.2], [0.46, 0.21, 0.42], 3], [[-0.12, 1.24, 0.46], [0.42, 0.18, 0.36], 4], [[0.1, 1.3, -0.52], [0.36, 0.17, 0.34], 5]]) {
-      if (leaves > 20) heart(o, c, r, s)
-      sprays(o, c, r, leaves, size, s * 1.7, { center: mid })
-    }
-    if (leaves < 20) { heart(o, [0, 1.42, 0], [0.62, 0.3, 0.6], 2); limb(o, [0, -0.25, 0], [0.05, 1.2, 0], 0.14, 0.07, 1, 3); return o }
-    // A bent trunk that divides low into a few long limbs.
-    limb(o, [0, -0.25, 0], [0.09, 0.42, 0.03], 0.15, 0.09, 1, 5); limb(o, [0.09, 0.42, 0.03], [0, 0.85, 0], 0.09, 0.07, 1, 5)
-    for (const [b, w] of [[[0.5, 1.3, 0.14], 0.05], [[-0.4, 1.42, -0.16], 0.055], [[-0.1, 1.18, 0.4], 0.04], [[0.1, 1.6, -0.1], 0.05]]) limb(o, [0.01, 0.8, 0], b, w, 0.02, 1, 3)
-    return o
-  }
-  // Persimmon: small, open, with fruit left on the branches.
-  const persimmon = (leaves) => {
-    const o = [], mid = [0, 0.85, 0]
-    for (const [c, r, s] of [[[0.2, 0.95, 0.06], [0.34, 0.26, 0.32], 5], [[-0.22, 0.9, -0.08], [0.32, 0.24, 0.32], 6], [[0, 1.16, -0.05], [0.27, 0.22, 0.26], 7]]) { heart(o, c, r, s); sprays(o, c, r, leaves, leaves > 20 ? 0.09 : 0.16, s, { center: mid }) }
-    limb(o, [0, -0.1, 0], [0.03, 0.8, 0], 0.06, 0.04, 1, 4)
-    for (let k = 0; k < 9; k++) {
-      const a = k * 2.4, y = 0.72 + (k * 0.37 % 1) * 0.5, w = 0.5 - Math.abs(y - 0.92) * 0.55
-      const c = [Math.cos(a) * w, y, Math.sin(a) * w * 0.85], s = 0.045
-      const p = [[s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s]].map((v) => v.map((x, i) => x + c[i]))
-      for (let i = 0; i < 4; i++) { tri(o, p[(i + 1) % 4], p[i], [c[0], c[1] + s, c[2]], 2); tri(o, p[i], p[(i + 1) % 4], [c[0], c[1] - s, c[2]], 2) }
-    }
-    return o
-  }
-  // Willow: a low dome with long strands that end at different heights.
-  const willow = (W) => {
-    const o = []
-    heart(o, [0, 1.42, 0], [0.5, 0.36, 0.5], 4)
-    for (let k = 0; k < W; k++) {
-      const a = k * 2.39996, w = 0.36 + 0.42 * Math.sqrt((k + 0.5) / W), y = 1.72 - 0.42 * (k / W) + 0.06 * Math.sin(k * 5), end = 0.2 + 0.55 * Math.abs(Math.sin(k * 1.9)), t = 0.12
-      const p = [Math.cos(a) * w * 0.72, y, Math.sin(a) * w * 0.72], q = [Math.cos(a) * w, y - 0.35, Math.sin(a) * w], n = norm([p[0], 0.45, p[2]]), g = (v, u) => [v[0] - Math.sin(a) * t * u, v[1], v[2] + Math.cos(a) * t * u]
-      const tip = [Math.cos(a) * w * 1.02, end, Math.sin(a) * w * 1.02]
-      for (const [v, dark] of [[g(p, -1), 0.3], [g(p, 1), 0.3], [g(q, 1), 0], [g(p, -1), 0.3], [g(q, 1), 0], [g(q, -1), 0], [g(q, -1), 0], [g(q, 1), 0], [tip, 0.1]]) o.push(...v, dark, ...n)
-    }
-    limb(o, [0, -0.1, 0], [0.05, 1.4, 0], 0.1, 0.05, 1, 4)
-    return o
-  }
-  // Red pine: a leaning red trunk with flat layers of needles.
-  const pine = (leaves) => {
-    const o = []
-    limb(o, [0, -0.2, 0], [0.16, 0.85, 0.03], 0.085, 0.06, 1, 5); limb(o, [0.16, 0.85, 0.03], [0.04, 1.75, 0], 0.06, 0.035, 1, 4)
-    limb(o, [0.14, 1.0, 0], [0.5, 1.22, 0.1], 0.035, 0.02, 1, 3)
-    for (const [c, r, s] of [[[0.03, 1.84, 0], [0.4, 0.17, 0.38], 1], [[0.5, 1.32, 0.1], [0.34, 0.12, 0.3], 2], [[-0.3, 1.5, 0.08], [0.34, 0.13, 0.31], 3]]) { if (leaves > 20) heart(o, c, r, s); sprays(o, c, r, leaves, leaves > 20 ? 0.09 : 0.26, s, { droop: -0.3, center: [0, 1.2, 0], under: -0.15 }) }
-    return o
-  }
-  // Stewartia: a smooth red-brown trunk that forks low, under a thin, light crown.
-  const stewartia = (leaves) => {
-    const o = []
-    limb(o, [0, -0.2, 0], [0.05, 0.6, 0], 0.085, 0.065, 1, 6)
-    for (const [b, c] of [[[0.34, 1.45, 0.12], 0.05], [[-0.26, 1.6, -0.1], 0.05], [[0.06, 1.75, -0.2], 0.045]]) limb(o, [0.05, 0.6, 0], b, c, 0.022, 1, 4)
-    for (const [c, s] of [[[0.36, 1.5, 0.14], 1], [[-0.3, 1.66, -0.12], 2], [[0.06, 1.88, -0.18], 3]]) sprays(o, c, [0.36, 0.22, 0.34], leaves, leaves > 20 ? 0.09 : 0.25, s * 2.1, { center: [0, 1.4, 0], under: -0.5 })
-    return o
-  }
-  return {
-    near: [conifer(8, 14, 34), cedar(7, 12, 42), broadleaf(62, 0.1), persimmon(40), willow(46), pine(52), stewartia(70)],
-    far: [conifer(4, 7, 0), cedar(4, 7, 0), broadleaf(6, 0.36), persimmon(6), willow(14), pine(7), stewartia(7)]
-  }
+  return { near: build(true), far: build(false) }
 }
 
-/** A very old cedar: a wide, twisted, fluted trunk on spreading roots, dead tips at the top, and heavy shelves of leaves. */
+/** A very old cedar: a wide, leaning trunk on spreading roots, under a few heavy, round cushions of leaves. */
 function giant() {
-  const o = [], S = 22, bend = (y) => [0.16 * Math.sin(y * 0.8), 0.12 * Math.sin(y * 1.1 + 1) - 0.1]
+  const o = [], S = 16, bend = (y) => [0.16 * Math.sin(y * 0.8), 0.12 * Math.sin(y * 1.1 + 1) - 0.1]
   skin(o, (j, i) => {
-    const y = -0.7 + 5.5 * Math.pow(j / 15, 1.15), low = Math.exp(-Math.max(0, y) * 1.5), a = i / S * TAU, t = a + y * 0.33, [bx, bz] = bend(y)
-    const w = (0.52 - y * 0.062 + 0.5 * low) * (1 + (0.1 + 0.26 * low) * Math.sin(t * 5) + (0.06 + 0.08 * low) * Math.sin(t * 8 - y * 0.6 + 1) + 0.05 * Math.sin(y * 3.1 + a * 2))
+    const y = -0.7 + 5.7 * Math.pow(j / 10, 1.15), low = Math.exp(-Math.max(0, y) * 1.5), a = i / S * TAU, [bx, bz] = bend(y)
+    const w = (0.54 - y * 0.07 + 0.5 * low) * (1 + (0.04 + 0.2 * low) * Math.sin((a + y * 0.25) * 5))
     return [bx + Math.cos(a) * w, y, bz + Math.sin(a) * w]
-  }, 15, S, TAG.bark)
-  { const [x, z] = bend(4.7); limb(o, [x, 4.4, z], [x + 0.1, 6.1, z], 0.22, 0.03, TAG.bark, 7) }
-  for (let k = 0; k < 8; k++) {
-    // Roots creep outward and dive into the ground.
-    let a = k * TAU / 8 + 0.3 * Math.sin(k * 5), p = [Math.cos(a) * 0.6, 0.42, Math.sin(a) * 0.6], w = 0.2
-    for (let q = 0; q < 4; q++) { a += 0.35 * Math.sin(k * 3.7 + q * 2.1); const n = [p[0] + Math.cos(a) * 0.48, [0.16, 0.05, -0.1, -0.5][q], p[2] + Math.sin(a) * 0.48]; limb(o, p, n, w, w * 0.74, TAG.bark, 6); p = n; w *= 0.74 }
+  }, 10, S, TAG.bark)
+  for (let k = 0; k < 6; k++) {
+    // Roots spread out and go into the ground.
+    const a = k * TAU / 6 + 0.3 * Math.sin(k * 5), at = (d, y, turn) => [Math.cos(a + turn) * d, y, Math.sin(a + turn) * d], turn = 0.25 * Math.sin(k * 3.7)
+    limb(o, at(0.5, 0.5, 0), at(1.2, 0.12, turn), 0.25, 0.17, TAG.bark, 7); limb(o, at(1.2, 0.12, turn), at(1.95, -0.35, turn * 1.6), 0.17, 0.08, TAG.bark, 7)
   }
-  for (const [y, a, l, up] of [[4.5, 0.6, 1.1, 1.2], [4.6, 3.6, 0.7, 1.4], [3.4, 2.2, 0.9, 1.0]]) { const [x, z] = bend(y); limb(o, [x, y, z], [x + Math.cos(a) * l * 0.5, y + up, z + Math.sin(a) * l * 0.5], 0.13, 0.02, TAG.dead, 5) }
-  for (const [y, a, l, w] of [[2.1, 0.4, 1.35, 0.72], [2.5, 2.6, 1.45, 0.8], [2.9, 4.5, 1.3, 0.8], [3.4, 1.4, 1.25, 0.82], [3.8, 3.3, 1.2, 0.84], [4.2, 5.4, 1.05, 0.8], [4.7, 0.9, 0.7, 0.78], [5.1, 3.0, 0.5, 0.76], [5.6, 4.8, 0.2, 0.66], [3.1, 5.9, 1.0, 0.7], [3.6, 0.2, 0.75, 0.72], [4.0, 2.4, 0.7, 0.76], [4.5, 4.4, 0.65, 0.78], [2.6, 3.7, 1.0, 0.62]]) {
-    const [x, z] = bend(y), c = [x + Math.cos(a) * l, y + 0.42, z + Math.sin(a) * l], q = [x + Math.cos(a) * l * 0.55, y + 0.06, z + Math.sin(a) * l * 0.55]
-    limb(o, [x, y - 0.12, z], q, 0.16, 0.1, TAG.bark, 5); limb(o, q, c, 0.1, 0.05, TAG.bark, 4)
-    clump(o, c, [w * 0.8, w * 0.34, w * 0.8], y, TAG.dusk, c)
-    sprays(o, c, [w * 1.08, w * 0.5, w * 1.08], 120, 0.13, y * 2, { droop: 0.7, center: [x, y - 0.6, z], tag: TAG.foliage, under: -0.4 })
+  for (const [y, a, l, w] of [[2.5, 0.4, 1.2, 0.9], [2.8, 2.6, 1.3, 1.0], [3.1, 4.7, 1.15, 0.95], [3.7, 1.5, 0.8, 1.05], [4.0, 3.7, 0.8, 1.05], [4.3, 5.6, 0.65, 1.0], [5.0, 1.0, 0.1, 1.0]]) {
+    const [x, z] = bend(y), c = [x + Math.cos(a) * l, y + 0.4, z + Math.sin(a) * l]
+    if (l > 0.5) limb(o, [x, y - 0.15, z], c, 0.17, 0.09, TAG.bark, 6)
+    clump(o, c, [w, w * 0.72, w], y, TAG.foliage, [x, y - 0.3, z], true)
   }
   return o
 }
@@ -213,10 +168,10 @@ function giant() {
 /** Things on the forest floor. */
 function floor() {
   const stone = [], log = []
-  boulder(stone, [0, 0.35, 0], [0.9, 0.8, 0.85], 3, TAG.mossy, 11, 7)
-  skin(log, (j, i) => { const f = j / 9, a = i / 9 * TAU, w = (0.3 - f * 0.1) * (1 + 0.12 * Math.sin(a * 4 + f * 3) + (f < 0.12 ? 0.35 : 0)); return [f * 4 - 2, 0.2 + Math.cos(a) * w + 0.05 * Math.sin(f * 7), Math.sin(a) * w + 0.12 * Math.sin(f * 5)] }, 9, 9, TAG.log)
-  limb(log, [0.2, 0.3, 0], [0.55, 0.75, 0.25], 0.08, 0.02, TAG.log, 5)
-  for (let k = 0; k < 6; k++) { const a = k * 1.05; limb(log, [-1.9, 0.22, 0], [-2.25, 0.22 + Math.cos(a) * 0.5, Math.sin(a) * 0.55], 0.12, 0.02, TAG.log, 4) }
+  boulder(stone, [0, 0.35, 0], [0.9, 0.8, 0.85], 3, TAG.mossy)
+  // A plain round trunk with one stump of a branch and closed ends.
+  skin(log, (j, i) => { const f = Math.min(1, Math.max(0, (j - 1) / 4)), a = i / 8 * TAU, w = j === 0 || j === 6 ? 0 : 0.31 - f * 0.1; return [f * 4 - 2, 0.2 + Math.cos(a) * w, Math.sin(a) * w + 0.1 * Math.sin(f * 4)] }, 6, 8, TAG.log)
+  limb(log, [0.2, 0.3, 0.05], [0.5, 0.65, 0.25], 0.09, 0.06, TAG.log, 6)
   return { boulder: stone, log }
 }
 

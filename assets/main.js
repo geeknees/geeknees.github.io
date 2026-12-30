@@ -285,8 +285,8 @@ async function start() {
       let a = 0, b = 0, c = 0
       for (let i = 0; i < data.length; i += 8) {
         const x = data[i], y = data[i + 1] + 2.5, z = data[i + 2]
-        // Every second tree is enough for the image of the far woods.
-        if (under && (x - eye[0]) ** 2 + (z - eye[2]) ** 2 < (i % 16 ? 80 * 80 : Infinity) && !outside(under, x, y, z)) { for (let k = 0; k < 8; k++) below.data[c * 8 + k] = data[i + k]; c++ }
+        // Every third tree is enough for the image of the far woods.
+        if (under && (x - eye[0]) ** 2 + (z - eye[2]) ** 2 < (i % 24 ? 55 * 55 : Infinity) && !outside(under, x, y, z)) { for (let k = 0; k < 8; k++) below.data[c * 8 + k] = data[i + k]; c++ }
         if (outside(planes, x, y, z)) continue
         const close = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2 < 58 * 58, into = close ? near.data : far.data, at = close ? a++ : b++
         for (let k = 0; k < 8; k++) into[at * 8 + k] = data[i + k]
@@ -295,14 +295,15 @@ async function start() {
       for (const m of [near, far, below]) { gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data, 0, m.instances * 8) }
     }
   }
-  // Still things: the kind for the shader, the mesh, and its own values.
-  const O = [
+  // Still things: the kind for the shader, and the mesh. The lake mirrors only the large ones.
+  const large = [
     [1, instanced(shape.house, world.houses.flatMap(([x, y, z, a, w, t, d]) => [x, y, z, a, w * 1.25, t * 1.25, d * 1.25, 0]))],
     [2, instanced(shape.lantern, world.lanterns.flatMap(([x, y, z], i) => [x, y, z, i, 0.95, 0.95, 0.95, 0]))],
-    [1, instanced(shape.rock, sacred.rocks.flat())],
-    [1, instanced(shape.shrine, one(sacred.shrine, 0.35, 1.15))],
     // The great cedar of the mountain is the largest of the old ones.
-    [1, instanced(shape.giant, [...one(sacred.sugi, 0.4, 1.12), ...woods.giants.flat()])],
+    [1, instanced(shape.giant, [...one(sacred.sugi, 0.4, 1.12), ...woods.giants.flat()])]
+  ]
+  const O = [
+    ...large, [1, instanced(shape.rock, sacred.rocks.flat())], [1, instanced(shape.shrine, one(sacred.shrine, 0.35, 1.15))],
     [1, instanced(shape.boulder, woods.boulders.flat())], [1, instanced(shape.log, woods.logs.flat())],
     [1, instanced(shape.crag, one(sacred.crag, 0.3))],
     // The same rock, flattened into the wolf's ledge.
@@ -526,7 +527,7 @@ async function start() {
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       const [l, b, r, t] = lake.map((v, i) => Math.round((v * 0.5 + 0.5) * (i % 2 ? F.mirror.h : F.mirror.w)))
       gl.enable(gl.SCISSOR_TEST); gl.scissor(l, b, r - l, t - b)
-      for (const [kind, m, own] of [...O, ...groves.map((g) => [0, g.below, g.look]), ...movers.filter((v) => v.kind === 'boat').map((v) => [3, v.m, v.own])]) { use(P.object, { ...M, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+      for (const [kind, m, own] of [...large, ...groves.map((g) => [0, g.below, g.look]), ...movers.filter((v) => v.kind === 'boat').map((v) => [3, v.m, v.own])]) { use(P.object, { ...M, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
       use(P.mirror, { ...M, uGrid: mirrorGrid }); grounded(mirrorLand)
       gl.disable(gl.SCISSOR_TEST)
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.mirrorDraw); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.mirror.fb)
