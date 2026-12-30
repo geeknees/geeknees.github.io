@@ -4,7 +4,7 @@
 export const HALF = 160
 export const MOUNTAIN = [-45, -50]
 export const FIELD = [50, 6]
-export const LAKE = [-12, 62]
+export const LAKE = [-12, 70]
 export const LAKE_LEVEL = 1.5
 /** The one wind that moves trees, rice, water, and clouds. */
 export const WIND = [0.928, 0.371]
@@ -99,30 +99,10 @@ const RIVERS = [
   [[158, 66], [118, 82], [84, 66], [50, 76], [22, 66], LAKE]
 ]
 
-// The shore follows Lake Biwa: wide in the north, narrow in the south. Kilometers east and north of its southern end.
-const BIWA = [[0.4, 0.2], [2.4, -0.4], [4.6, 1.4], [6.3, 7], [6, 12], [9, 16.1], [14, 17.6], [19.5, 23.3], [27, 26], [34.5, 30], [37.7, 34.4], [35.4, 41], [30, 46.6], [28.6, 54.4], [25.6, 54.2], [24.6, 49], [20.5, 51.2], [17.4, 50], [14.6, 43.3], [18.6, 36], [16.4, 32.5], [13, 30], [9.4, 26.6], [5.6, 22], [3.9, 12], [1.6, 7.7], [-0.2, 2.4]]
-const SOUTH_END = [-18, 107], KM = 1.27, TRUE_NORTH = -27.8 * Math.PI / 180
-// The camera looks along the lake, which flattens its far end, so the north is stretched sideways to keep its breadth.
-const fromMap = ([east, north]) => {
-  const x = SOUTH_END[0] + KM * (east * Math.cos(TRUE_NORTH) + north * Math.sin(TRUE_NORTH)), z = SOUTH_END[1] + KM * (east * Math.sin(TRUE_NORTH) - north * Math.cos(TRUE_NORTH))
-  return [-15 + (x + 15) * mix(1.6, 1.1, smooth(56, 92, z)), z]
-}
-export const SHORE = BIWA.map(fromMap)
-/** One small, steep, wooded island in the north of the lake, where Chikubu Island is. */
-export const ISLAND = [...fromMap([23.6, 43.5]), 2.3]
-
-/** Distance to the shore, negative on the water. The island counts as land. */
-function lakeDistance(x, z) {
-  let best = 1e9, inside = false
-  for (let i = 0, j = SHORE.length - 1; i < SHORE.length; j = i++) {
-    const [ax, az] = SHORE[j], [bx, bz] = SHORE[i], ex = bx - ax, ez = bz - az
-    const t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))
-    best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t))
-    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside
-  }
-  const d = (inside ? -best : best) + 1.6 * (noise(x * 0.3, z * 0.3) - 0.5)
-  return Math.max(d, ISLAND[2] + 0.5 * (noise(x * 0.9, z * 0.9) - 0.5) - Math.hypot(x - ISLAND[0], z - ISLAND[1]))
-}
+/** How far the shore lies from the middle of the lake in the direction `a`. */
+const shoreAt = (a) => 17 + 3.5 * Math.sin(a * 2 + 1) + 2 * Math.sin(a * 5 + 2)
+/** Points around the lake, a little outside its uneven shore. */
+export const SHORE = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * 2 * Math.PI, d = shoreAt(a) + 2; return [LAKE[0] + Math.cos(a) * d, LAKE[1] + Math.sin(a) * d] })
 
 function erode(h, n, drops, r) {
   for (let d = 0; d < drops; d++) {
@@ -162,7 +142,7 @@ function erode(h, n, drops, r) {
 }
 
 // A few houses, each where the land asks for one: by the lake shore, and at the foot of the fields.
-const LAKE_HOUSES = [[13, 78], [17, 80.5], [-37, 63]]
+const LAKE_HOUSES = [[14, 78], [17, 81], [-36, 62]]
 const FIELD_HOUSES = [[20, 30], [24.5, 33.5]]
 
 /** `clear` holds camera positions to keep free; `views` the diary cameras (wide, tall), then the others. */
@@ -203,9 +183,8 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const x = i * cell - HALF, z = j * cell - HALF, k = j * n + i
-      if (Math.abs(x - LAKE[0]) > 52 || Math.abs(z - 68) > 58) continue
-      const d = lakeDistance(x, z) + 1.5
-      if (d < river[k] || Math.hypot(x - ISLAND[0], z - ISLAND[1]) < ISLAND[2] + 3) { river[k] = d; level[k] = LAKE_LEVEL }
+      const d = Math.hypot(x - LAKE[0], z - LAKE[1]) - shoreAt(Math.atan2(z - LAKE[1], x - LAKE[0])) - 4 * (noise(x * 0.12, z * 0.12) - 0.5) + 1.5
+      if (d < river[k]) { river[k] = d; level[k] = LAKE_LEVEL }
     }
   }
 
@@ -218,7 +197,6 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
       const basin = Math.max(
         1 - smooth(34, 70, Math.hypot(x - FIELD[0], z - FIELD[1])),
         1 - smooth(18, 58, Math.hypot(x - LAKE[0], z - LAKE[1])),
-        1 - smooth(16, 50, Math.hypot(x - SOUTH_END[0], z - 96)),
         1 - smooth(14, 52, Math.hypot(x - 16, z - 104)),
         1 - smooth(14, 50, Math.hypot(x + 24, z - 22)),
         0.8 * (1 - smooth(10, 46, Math.hypot(x + 84, z - 40)))
@@ -257,8 +235,6 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     h[k] = mix(bank, Math.max(h[k], level[k] + 0.4), smooth(2.6, 15, d))
     water[k] = 1 - smooth(1.2, 1.9, d)
     if (water[k] > 0.5) h[k] = level[k]
-    const out = Math.hypot(k % n * cell - HALF - ISLAND[0], Math.floor(k / n) * cell - HALF - ISLAND[1]) / ISLAND[2]
-    if (out < 1.4 && water[k] <= 0.5) h[k] = Math.max(h[k], LAKE_LEVEL + 3.6 * Math.pow(Math.max(0, 1 - out * out / 1.7), 0.8))
   }
 
   const heightAt = (x, z) => {
@@ -316,11 +292,6 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
 
   const trees = [], hides = hider(land)
   const pick = rng(4242)
-  for (let k = 0; k < 26 && treeCount; k++) {
-    // The island is covered with trees down to its rocky edge.
-    const a = k * 2.4, d = ISLAND[2] * 0.82 * Math.sqrt(k / 26), x = ISLAND[0] + Math.cos(a) * d, z = ISLAND[1] + Math.sin(a) * d
-    trees.push(x, heightAt(x, z) - 0.1, z, 0.42 + pick() * 0.3, pick(), k % 3 ? 2 : 0)
-  }
   for (let tries = 0; trees.length < treeCount * 6 && tries < treeCount * 12; tries++) {
     const x = (r() * 2 - 1) * (HALF - 6), z = (r() * 2 - 1) * (HALF - 6)
     const k = cellOf(x, z)
@@ -674,8 +645,8 @@ function placeLife({ groundAt, up, river, trail, farmed, houses, clear, fields }
   add('rabbit', [-36, -10], path, 0.8, 0.9, 19)
   add('rabbit', [-41, -9], path, 0.7, 0.8, 23)
   const lake = (x, z) => river(x, z) < -2.5
-  for (const wish of [[-9, 73], [-10.3, 74], [-8.2, 74.4]]) add('duck', wish, lake, 0.55, 2.2, 52)
-  return { animals, boat: near([-9, 62], (x, z) => river(x, z) < -4) }
+  for (const wish of [[-3, 79], [-4.3, 80], [-2.2, 80.4]]) add('duck', wish, lake, 0.55, 2.2, 52)
+  return { animals, boat: near([-9, 71], (x, z) => river(x, z) < -5) }
 }
 
 /** Broad ground height, and how the wind meets it, so the sea of clouds piles up and thins around the hills. */

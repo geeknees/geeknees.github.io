@@ -11,9 +11,9 @@ const CAMERA = [
   { p: 1.5, eye: [12, 42, 42], at: [4, 14, -20], lens: 2.75 },
   { p: 2, eye: [72, 40, 62], at: [50, 6, 3], lens: 2.75 },
   { p: 2.5, eye: [56, 33, 88], at: [8, 4, 44], lens: 2.75 },
-  { p: 3, eye: [10, 60, 134], at: [-12, 0, 68], lens: 2.75 },
+  { p: 3, eye: [18, 46, 128], at: [-13, 0, 60], lens: 2.75 },
   // A wider lens at night holds both the pole star and the moonlight on the lake.
-  { p: 4, eye: [-13, 8, 86], at: [-21.5, 23, -51], lens: 1.9, tall: { eye: [-7.4, 13.3, 71.8], at: [-44, 26, -24], lens: 2.4 } }
+  { p: 4, eye: [-15, 8, 96], at: [-24.6, 24, -41], lens: 1.9, tall: { eye: [-7.4, 13.3, 71.8], at: [-44, 26, -24], lens: 2.4 } }
 ]
 
 export function sampleCamera(p, portrait = 0) {

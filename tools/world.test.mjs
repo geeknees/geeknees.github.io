@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildWorld, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, SHORE, ISLAND } from '../assets/world.js'
+import { buildWorld, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, LAKE } from '../assets/world.js'
 import { cameraPath, restingCamera, lensScale, onScreen } from '../assets/camera.js'
 import { NORTH, LATITUDE, MOON, poleHeight, skyMatrix, direction } from '../assets/sky.js'
 import { pose, boatPose } from '../assets/life.js'
@@ -87,22 +87,16 @@ test('there are at most half as many houses as before, in the whole land and in 
   }
 })
 
-test('the lake is wide in the north and narrow in the south, with one small island in the north', () => {
-  const water = (z) => { let n = 0; for (let x = -60; x < 40; x += 0.25) if (world.river[cell(x, z)] < 1.4 && inside(x, z)) n += 0.25; return n }
-  const inside = (x, z) => { let odd = false; SHORE.forEach(([bx, bz], i) => { const [ax, az] = SHORE.at(i - 1); if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) odd = !odd }); return odd }
-  const north = Math.max(...[44, 48, 52, 56, 60].map(water)), south = Math.max(...[88, 92, 96, 100].map(water))
-  assert.ok(north > 2.5 * south && south > 3, `${north} ${south}`)
-  const [ix, iz, size] = ISLAND, zs = SHORE.map((p) => p[1]), middle = (Math.min(...zs) + Math.max(...zs)) / 2
-  assert.ok(inside(ix, iz) && iz < middle - 10)
-  assert.ok(world.groundAt(ix, iz) > LAKE_LEVEL + 2)
-  for (let a = 0; a < 6.28; a += 0.3) assert.ok(world.groundAt(ix + Math.cos(a) * (size + 2.6), iz + Math.sin(a) * (size + 2.6)) <= LAKE_LEVEL + 0.01, 'water all around')
-  assert.ok(trees.filter((t) => Math.hypot(t[0] - ix, t[2] - iz) < size).length > 10)
+test('the lake is one open sheet of water inside its shore', () => {
+  for (let a = 0; a < 6.28; a += 0.2) for (let d = 0; d < 9; d += 0.5) {
+    const x = LAKE[0] + Math.cos(a) * d, z = LAKE[1] + Math.sin(a) * d
+    assert.ok(world.river[cell(x, z)] < 0 && world.groundAt(x, z) <= LAKE_LEVEL + 0.01)
+  }
 })
 
 test('trees keep off water, the trail, fields, and houses', () => {
   assert.ok(trees.length > 5000)
   for (const [x, , z] of trees) {
-    if (Math.hypot(x - ISLAND[0], z - ISLAND[1]) < ISLAND[2]) continue
     const k = cell(x, z)
     assert.ok(world.river[k] > 2.5 && world.trail[k] > 1.1 && world.farmed[k] < 0.1)
   }
@@ -129,7 +123,7 @@ test('the camera never passes through a tree, a rock, or the crag, even between 
 test('the boat and the ducks stay on the lake', () => {
   for (let t = 0; t < 400; t += 3) {
     const spots = [boatPose(world.life.boat, t), ...world.life.animals.filter((a) => a.kind === 'duck').map((a) => pose(a, t))]
-    for (const { x, z } of spots) assert.ok(world.river[cell(x, z)] < -0.5 && world.groundAt(x, z) <= LAKE_LEVEL + 0.01 && Math.hypot(x - ISLAND[0], z - ISLAND[1]) > ISLAND[2] + 2)
+    for (const { x, z } of spots) assert.ok(world.river[cell(x, z)] < -0.5 && world.groundAt(x, z) <= LAKE_LEVEL + 0.01)
   }
 })
 
