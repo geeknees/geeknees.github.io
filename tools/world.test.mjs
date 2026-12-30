@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildWorld, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, LAKE } from '../assets/world.js'
+import { buildWorld, lanternShare, trailPoint, SPECIES, MOUNTAIN, LAKE_LEVEL, TERRACE, FIELD, LAKE, SWELL, ROCK } from '../assets/world.js'
 import { cameraPath, restingCamera, lensScale, onScreen } from '../assets/camera.js'
 import { NORTH, LATITUDE, MOON, poleHeight, skyMatrix, direction } from '../assets/sky.js'
 import { pose, boatPose } from '../assets/life.js'
@@ -59,6 +59,13 @@ test('the terraces cover much more ground than their first version did', () => {
   assert.ok(planted > 1.4 * 1185, String(planted))
 })
 
+const ramp = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
+/** Top of the thick dawn cloud over the terraces, as the cloud shader draws it: higher over the uphill side, and open around the rock, where it fades between 12 and 4 away. */
+const cloudTop = (x, z) => {
+  const { n, data } = world.drape, at = (v) => Math.min(n - 1, Math.max(0, Math.round((v + 160) / 320 * n - 0.5)))
+  return Math.hypot(x - ROCK[0], z - ROCK[1]) < 8 ? 0 : 20 + SWELL * ramp(8, 17, data[(at(z) * n + at(x)) * 4] / 255 * 64)
+}
+
 test('the first scene never shows the terraces, also while the page fades in and the scroll begins', () => {
   // Every field is out of the frame or behind the cloud that fills its valley. Nine units of it let about 10% through.
   const { patch } = world, cells = []
@@ -71,10 +78,29 @@ test('the first scene never shows the terraces, also while the page fades in and
       if (w < 0 || Math.abs(sx) > 1.02 || Math.abs(sy) > 1.3) continue
       let cloud = 0
       const length = Math.hypot(...ray)
-      for (let f = 0.005; f < 1; f += 0.01) { const y = from[1] + ray[1] * f; if (y > 6 && y < 20 && Math.hypot(from[0] + ray[0] * f - FIELD[0], from[2] + ray[2] * f - FIELD[1]) < 50) cloud += length * 0.01 }
+      for (let f = 0.005; f < 1; f += 0.01) { const y = from[1] + ray[1] * f; const x = from[0] + ray[0] * f, z = from[2] + ray[2] * f; if (y > 6 && y < 27 && Math.hypot(x - FIELD[0], z - FIELD[1]) < 50 && y < cloudTop(x, z)) cloud += length * 0.01 }
       assert.ok(p <= 0.4 && cloud > 9, `aspect ${aspect} p ${p} aside ${aside}: field at ${c.map(Math.round)} behind ${cloud.toFixed(1)}`)
     }
   }
+})
+
+test('the first scene keeps its composition: the mountain left of the middle, open cloud to the right, one rock in front, birds in the sky', () => {
+  for (const aspect of [2.2, 1.95, 1.6, 0.46]) {
+    const { eye, at, lens } = restingCamera(0, aspect), see = (x, y, z) => onScreen([x - eye[0], y - eye[1], z - eye[2]], eye, at, lensScale(lens, aspect), [0, 0])
+    const [mx, my] = see(...world.lanterns.at(-1)), rock = see(ROCK[0], world.groundAt(...ROCK), ROCK[1])
+    assert.ok(mx < 0 && mx > -0.45 && my > 0.2 && my < 0.7, `mountain at ${mx} ${my}`)
+    assert.ok(rock[0] > 0.1 && rock[0] < 0.75 && rock[1] < -0.3 && rock[1] > -1, `rock at ${rock}`)
+    // The middle of the flock, half a minute after the page opens. It circles as in the bird shader.
+    const a = 30 * 0.045 + 0.25, [bx, by, w] = see(-20 + Math.cos(a) * 50, 44.5, 4 + Math.sin(a) * 50)
+    if (aspect > 1) assert.ok(w > 0 && Math.abs(bx) < 0.95 && by < 0.95, `birds at ${bx} ${by}`)
+  }
+})
+
+test('the lanterns are faint at dawn, fainter by the diary scene, and bright only toward night', () => {
+  const lamps = [...main.matchAll(/\{ p: (\d), time: .*? lamp: ([\d.]+)/g)].map((m) => +m[2])
+  assert.equal(lamps.length, 5)
+  assert.ok(lamps[0] >= 0.3 && lamps[0] <= 0.42)
+  assert.deepEqual(lamps.slice(1), [0.24, 0, 0.55, 1.15])
 })
 
 test('there are at most half as many houses as before, in the whole land and in each scene', () => {
@@ -170,6 +196,57 @@ test('the same input gives the same landscape', () => {
   for (const k of ['h', 'mask', 'trees']) assert.deepEqual(again[k], world[k])
   assert.deepEqual(again.patch.h, world.patch.h)
   assert.deepEqual([again.sacred, again.woods, again.life], [world.sacred, world.woods, world.life])
+})
+
+/** Runs assets/worker.js here: one builder and two helpers, as the page does. Returns a way to tell the builder the number of posts, and its answer. */
+async function startWorker() {
+  const listeners = []
+  let answer
+  const made = new Promise((resolve) => { answer = resolve })
+  Object.assign(globalThis, { onmessage: null, postMessage: answer })
+  for (const name of ['builder', 'one', 'two']) { await import(`../assets/worker.js?${name}${Math.random()}`); listeners.push(globalThis.onmessage) }
+  const [builder, ...helpers] = listeners, channels = helpers.map(() => new MessageChannel())
+  helpers.forEach((listen, i) => listen({ data: { port: channels[i].port1 } }))
+  const { posts, ...rest } = options
+  builder({ data: { ...rest, ports: channels.map((c) => c.port2) } })
+  return { count: (n) => builder({ data: { posts: n } }), made: made.finally(() => channels.forEach((c) => c.port1.close())) }
+}
+
+test('the land is built without waiting for the diary, and the workers make the same land as one long run', async () => {
+  // Only the saved list has come; the diary never answers.
+  const { count, made } = await startWorker()
+  count(46)
+  const { world: got, clouds } = await made
+  for (const k of ['h', 'normal', 'mask', 'trees', 'lanterns', 'houses', 'sacred', 'woods', 'life', 'signs']) assert.deepEqual(got[k], world[k], k)
+  for (const k of ['h', 'normal', 'mask', 'paint', 'plot']) assert.deepEqual(got.patch[k], world.patch[k], k)
+  assert.equal(clouds.data.length, clouds.s ** 3)
+  // In the page the workers start before anything waits for a list of posts.
+  const start = main.slice(main.indexOf('async function start()'))
+  assert.ok(start.indexOf('landscape(') > 0 && start.indexOf('landscape(') < start.search(/await (saved|newest|loadPosts|Promise)/))
+})
+
+test('a newer number of posts that comes in time is the one used', async () => {
+  const { count, made } = await startWorker()
+  count(46); count(49)
+  assert.equal((await made).world.lanterns.length, 49)
+})
+
+test('lanterns that make room for a late post move only a little along the trail', () => {
+  world.lanterns.forEach(([x, , z], i) => {
+    assert.deepEqual([x, z], trailPoint(lanternShare(i, 46)))
+    const [u, v] = trailPoint(lanternShare(i, 47))
+    assert.ok(Math.hypot(u - x, v - z) < 5)
+  })
+})
+
+test('every page asks for all modules of the scene and its posts at once', () => {
+  const needed = new Set(['main', 'worker'])
+  for (const m of needed) for (const [, name] of readFileSync(new URL(`../assets/${m}.js`, import.meta.url), 'utf8').matchAll(/from '\.\/(\w+)\.js'/g)) needed.add(name)
+  for (const [page, code] of [['', 'en'], ['ja/', 'ja'], ['zh/', 'zh']]) {
+    const html = readFileSync(new URL(`../${page}index.html`, import.meta.url), 'utf8')
+    for (const m of needed) assert.ok(html.includes(`<link rel="modulepreload" href="/assets/${m}.js">`), m)
+    assert.ok(html.includes(`<link rel="preload" href="/assets/posts-${code}.json" as="fetch" crossorigin>`) && html.includes('<link rel="preconnect" href="https://nikki.geeknees.com" crossorigin>'))
+  }
 })
 
 test('the pole star stays put, in view, while the other stars turn around it', () => {

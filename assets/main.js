@@ -1,6 +1,6 @@
 // ABOUTME: Renders the landscape with WebGL2 and ties the camera, time of day, and labels to scrolling.
 import * as GLSL from './shaders.js'
-import { HALF, TERRACE, LAKE_LEVEL, SHORE, lattice } from './world.js'
+import { HALF, TERRACE, LAKE_LEVEL, SHORE, lattice, buried, lanternShare, trailPoint, lanternLight } from './world.js'
 import { sampleCamera, cameraPath, restingCamera, portraitOf, pullOf, lensScale } from './camera.js'
 import { MOON, poleHeight, skyMatrix } from './sky.js'
 import { models } from './models.js'
@@ -68,7 +68,7 @@ function invert(m) {
 // ---- the day ----
 // Light at each chapter. `p` is the chapter position along the page.
 const DAY = [
-  { p: 0, time: 5.4, sun: [0.8, 0.13, -0.5], sunC: [3.9, 1.75, 0.8], top: [0.075, 0.13, 0.29], hor: [0.62, 0.36, 0.3], amb: [0.13, 0.16, 0.27], mist: 0.6, fog: 0.0042, stars: 0.12, lamp: 0.75, slab: [6, 21, 0.76, 1], exp: 1.05 },
+  { p: 0, time: 5.4, sun: [0.8, 0.13, -0.5], sunC: [3.9, 1.75, 0.8], top: [0.075, 0.13, 0.29], hor: [0.62, 0.36, 0.3], amb: [0.13, 0.16, 0.27], mist: 0.6, fog: 0.0042, stars: 0.12, lamp: 0.38, slab: [6, 21, 0.76, 1], exp: 1.05 },
   { p: 1, time: 7.6, sun: [0.72, 0.42, 0.42], sunC: [2.9, 2.2, 1.5], top: [0.12, 0.25, 0.5], hor: [0.56, 0.57, 0.6], amb: [0.2, 0.25, 0.35], mist: 0.95, fog: 0.0036, stars: 0, lamp: 0.24, slab: [5, 15, 0.5, 0.7], exp: 0.9 },
   { p: 2, time: 12, sun: [-0.42, 0.82, 0.3], sunC: [2.75, 2.5, 2.1], top: [0.12, 0.3, 0.62], hor: [0.55, 0.67, 0.78], amb: [0.24, 0.3, 0.4], mist: 0.3, fog: 0.0028, stars: 0, lamp: 0, slab: [27, 38, 0.36, 0.5], exp: 0.86 },
   { p: 3, time: 16.8, sun: [-0.8, 0.27, -0.42], sunC: [3.9, 1.95, 0.85], top: [0.11, 0.17, 0.36], hor: [0.6, 0.42, 0.36], amb: [0.25, 0.27, 0.4], mist: 0.35, fog: 0.0026, stars: 0, lamp: 0.55, slab: [2, 7, 0.36, 0.3], exp: 1.12 },
@@ -90,19 +90,42 @@ function sampleDay(p) {
   return o
 }
 // ---- diary posts ----
-async function loadPosts() {
-  const saved = await fetch(`/assets/posts-${LANG}.json`).then((r) => r.json())
-  try {
-    // The live index has new posts first; the saved list covers slow or failed loads.
-    const text = await fetch(`${DIARY}/llms.txt`, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.text() : ''))
+/** The saved list, and a promise of the list with the newest posts from the diary. A slow or failed diary leaves the saved one. */
+function loadPosts() {
+  const index = fetch(`${DIARY}/llms.txt`, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+  const saved = fetch(`/assets/posts-${LANG}.json`).then((r) => r.json())
+  const newest = Promise.all([saved, index]).then(([saved, text]) => {
     const found = new Map(saved.map((v) => [v.p.toLowerCase(), v]))
     const prefix = LANG === 'ja' ? '/posts/' : `/${LANG}/posts/`
     for (const [, t, p, d] of text.matchAll(/^- \[(.+?)\]\(https:\/\/nikki\.geeknees\.com(\/[^)]+)\) \((\d{4}-\d\d-\d\d)/gm)) if (p.startsWith(prefix)) found.set(p.toLowerCase(), { t, p, d })
-    return [...found.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))
-  } catch {
-    return saved
-  }
+    return text ? [...found.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)) : saved
+  })
+  return { saved, newest }
 }
+
+/** Builds the land in workers: one builder and a few helpers. `counts` are promises of post lists; the builder takes the longest it knows of when it hangs the lanterns. */
+function landscape(options, counts) {
+  const workers = []
+  return new Promise((resolve, reject) => {
+    const hire = () => {
+      const w = new Worker('/assets/worker.js', { type: 'module' })
+      w.onerror = (e) => reject(new Error(e.message))
+      workers.push(w)
+      return w
+    }
+    const builder = hire(), ports = []
+    builder.onmessage = (e) => resolve(e.data)
+    for (let i = (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2; i > 0; i--) {
+      const { port1, port2 } = new MessageChannel()
+      hire().postMessage({ port: port1 }, [port1])
+      ports.push(port2)
+    }
+    builder.postMessage({ ...options, ports }, ports)
+    for (const count of counts) count.then((list) => builder.postMessage({ posts: list.length }), reject)
+  }).finally(() => workers.forEach((w) => w.terminate()))
+}
+/** Lets the browser draw and answer between two long steps. */
+const breathe = () => new Promise((resolve) => setTimeout(resolve))
 
 // ---- trees ----
 // Colors for each species in world.js: leaf range, autumn color and how many wear it, bark, and how far the wind bends it.
@@ -120,41 +143,36 @@ async function start() {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
   if (!gl) throw new Error('WebGL2 is not available')
   const hdr = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
-  const posts = await loadPosts()
   const phone = small.matches || matchMedia('(pointer: coarse)').matches
-  const { world, clouds } = await new Promise((resolve, reject) => {
-    const w = new Worker('/assets/worker.js', { type: 'module' })
-    w.onmessage = (e) => { resolve(e.data); w.terminate() }
-    w.onerror = (e) => reject(new Error(e.message))
-    w.postMessage({ size: phone ? 512 : 768, patch: phone ? 264 : 480, trees: phone ? 6000 : 15000, posts: posts.length, subjects: SUBJECTS, clear: cameraPath(),
-      views: [[1, 1.6], [1, 0.46], [2, 1.6], [3, 1.6], [4, 1.6]].map(([p, aspect]) => restingCamera(p, aspect).eye) })
-  })
-  const { n, h } = world
-  const read = (h, n, half, x, z) => {
-    const gx = clamp((x + half) / (2 * half) * (n - 1), 0, n - 1.001), gz = clamp((z + half) / (2 * half) * (n - 1), 0, n - 1.001)
-    const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * n + i
-    return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
-  }
+  const { saved, newest } = loadPosts()
+  const patchSize = phone ? 264 : 480
+  const building = landscape({ size: phone ? 512 : 768, patch: patchSize, trees: phone ? 6000 : 15000, subjects: SUBJECTS, clear: cameraPath(),
+    views: [[1, 1.6], [1, 0.46], [2, 1.6], [3, 1.6], [4, 1.6]].map(([p, aspect]) => restingCamera(p, aspect).eye) }, [saved, newest])
+  // Its failure is handled where it is awaited, after the steps that need no land.
+  building.catch(() => {})
+  await breathe()
+
   const [fieldX, fieldZ] = TERRACE.at, inField = (x, z, inset) => Math.max(Math.abs(x - fieldX), Math.abs(z - fieldZ)) < TERRACE.half - inset
-  const heightAt = (x, z) => (inField(x, z, 0.5) ? read(world.patch.h, world.patch.n, TERRACE.half, x - fieldX, z - fieldZ) : read(h, n, HALF, x, z))
 
   // ---- programs and buffers ----
+  // All programs start to compile at once, while the workers build the land; their results are read later.
+  const parts = new Map()
+  function compile(type, src) {
+    if (!parts.has(src)) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); parts.set(src, s) }
+    return parts.get(src)
+  }
   function program(vs, fs) {
     const p = gl.createProgram()
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const s = gl.createShader(type)
-      gl.shaderSource(s, src); gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
-      gl.attachShader(p, s)
-    }
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs))
     gl.linkProgram(p)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p))
-    const u = {}
+    return { p, u: {} }
+  }
+  function finish({ p, u }) {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error([gl.getProgramInfoLog(p), ...gl.getAttachedShaders(p).map((s) => gl.getShaderInfoLog(s))].join('\n'))
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const a = gl.getActiveUniform(p, i)
       u[a.name] = { at: gl.getUniformLocation(p, a.name), type: a.type }
     }
-    return { p, u }
   }
   const P = {
     terrain: program(GLSL.terrainVS, GLSL.terrainFS), field: program(GLSL.terrainVS, GLSL.fieldFS), mirror: program(GLSL.terrainVS, GLSL.mirrorFS), object: program(GLSL.objectVS, GLSL.objectFS),
@@ -190,25 +208,6 @@ async function start() {
     if (mip) gl.generateMipmap(gl.TEXTURE_2D)
     return t
   }
-  const bytes = (size, data) => texture(gl.RGBA8, size, size, gl.RGBA, gl.UNSIGNED_BYTE, data, gl.LINEAR, true)
-  const T = {
-    uHeight: texture(gl.R16F, n, n, gl.RED, gl.FLOAT, h), uNormal: bytes(n, world.normal), uMask: bytes(n, world.mask),
-    uDrape: bytes(world.drape.n, world.drape.data)
-  }
-  const { patch } = world
-  const wide = { uGround: T.uHeight, uArea: [0, 0, HALF] }
-  const fine = {
-    uGround: texture(gl.R16F, patch.n, patch.n, gl.RED, gl.FLOAT, patch.h), uArea: [fieldX, fieldZ, TERRACE.half],
-    uNormal: bytes(patch.n, patch.normal), uMask: bytes(patch.n, patch.mask), uPaint: bytes(patch.n, patch.paint), uPlot: bytes(patch.n, patch.plot), uGrid: patch.n
-  }
-  const grain = new Uint8Array(65536 * 4)
-  for (let y = 0, k = 0; y < 256; y++) for (let x = 0; x < 256; x++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) grain[k++] = lattice[((y + b) & 255) * 256 + ((x + a) & 255)] * 255
-  T.uGrain = texture(gl.RGBA8, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, grain, gl.NEAREST)
-  T.uNoise = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_3D, T.uNoise)
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, clouds.s, clouds.s, clouds.s, 0, gl.RED, gl.UNSIGNED_BYTE, clouds.data)
-  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-
   const grid = phone ? 384 : 640
   // A grid of triangles, leaving out the squares that `skip` names.
   function gridMesh(size, skip) {
@@ -228,7 +227,9 @@ async function start() {
   // The terraces have their own finer mesh, so the wide one leaves a hole there.
   const side = 2 * HALF / (grid - 1)
   const terrain = gridMesh(grid, (i, j) => inField(i * side - HALF, j * side - HALF, 0.8) && inField((i + 1) * side - HALF, (j + 1) * side - HALF, 0.8))
-  const field = gridMesh(patch.n)
+  const field = gridMesh(patchSize)
+  // Under the dawn cloud a coarser mesh is enough for them.
+  const veiledGrid = patchSize / (phone ? 2 : 3), veiledField = gridMesh(veiledGrid)
   // The mirror in the lake shows the whole land with half the detail.
   const mirrorGrid = grid / 2, mirrorLand = gridMesh(mirrorGrid)
   const blank = gl.createVertexArray()
@@ -251,11 +252,48 @@ async function start() {
     return { vao, buffer, data, count: mesh.length / 7, instances: items.length / 8 }
   }
   const shape = models()
+  await breathe()
+  const { world, clouds } = await building
+  const { n, h } = world
+  const read = (h, n, half, x, z) => {
+    const gx = clamp((x + half) / (2 * half) * (n - 1), 0, n - 1.001), gz = clamp((z + half) / (2 * half) * (n - 1), 0, n - 1.001)
+    const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * n + i
+    return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
+  }
+  const heightAt = (x, z) => (inField(x, z, 0.5) ? read(world.patch.h, world.patch.n, TERRACE.half, x - fieldX, z - fieldZ) : read(h, n, HALF, x, z))
+  for (const k in P) finish(P[k])
+  await breathe()
+  const bytes = (size, data) => texture(gl.RGBA8, size, size, gl.RGBA, gl.UNSIGNED_BYTE, data, gl.LINEAR, true)
+  const T = {
+    uHeight: texture(gl.R16F, n, n, gl.RED, gl.FLOAT, h), uNormal: bytes(n, world.normal), uMask: bytes(n, world.mask),
+    uDrape: bytes(world.drape.n, world.drape.data)
+  }
+  const { patch } = world
+  const wide = { uGround: T.uHeight, uArea: [0, 0, HALF] }
+  const fine = {
+    uGround: texture(gl.R16F, patch.n, patch.n, gl.RED, gl.FLOAT, patch.h), uArea: [fieldX, fieldZ, TERRACE.half],
+    uNormal: bytes(patch.n, patch.normal), uMask: bytes(patch.n, patch.mask), uPaint: bytes(patch.n, patch.paint), uPlot: bytes(patch.n, patch.plot), uGrid: patch.n
+  }
+  const grain = new Uint8Array(65536 * 4)
+  for (let y = 0, k = 0; y < 256; y++) for (let x = 0; x < 256; x++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) grain[k++] = lattice[((y + b) & 255) * 256 + ((x + a) & 255)] * 255
+  T.uGrain = texture(gl.RGBA8, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, grain, gl.NEAREST)
+  T.uNoise = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_3D, T.uNoise)
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, clouds.s, clouds.s, clouds.s, 0, gl.RED, gl.UNSIGNED_BYTE, clouds.data)
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  await breathe()
+
   const treeItems = LEAVES.map(() => [])
   for (let i = 0; i < world.trees.length; i += 6) {
     const [x, y, z, s, r, kind] = world.trees.subarray(i, i + 6), { wide: w, tall } = LEAVES[kind]
     treeItems[kind].push(x, y, z, r * 6.28, s * (0.9 + r * 0.25) * w, s * tall, s * (0.9 + r * 0.25) * w, r)
   }
+  // The land is ready: take the newest list if it has come, else the saved one. `lamps` follows `posts`, one lantern each.
+  let posts = await saved
+  const now = await Promise.race([newest, new Promise((resolve) => setTimeout(resolve, 0, posts))])
+  if (now.length === world.lanterns.length) posts = now
+  const lamps = posts.map((_, i) => { const share = lanternShare(i, posts.length); return { id: i, from: share, to: share, power: 1, at: world.lanterns[i] } })
+  const lampItems = () => lamps.flatMap(({ id, power, at: [x, y, z] }) => [x, y, z, id, 0.95 * power, 0.95 * power, 0.95 * power, 0])
   const { sacred, woods, life } = world
   const one = ([x, y, z], turn = 0, size = 1) => [x, y, z, turn, size, size, size, 0]
   // Trees: `all` casts the shadows; `near` and `far` hold only what the camera sees, with a detailed and a light mesh; `below` what the lake mirrors.
@@ -275,9 +313,9 @@ async function start() {
   }
   const sides = (vp, [l, b, r, t] = [-1, -1, 1, 1]) => [[1, 0, -l], [-1, 0, r], [1, 1, -b], [-1, 1, t]].map(([s, row, edge]) => { const p = [0, 1, 2, 3].map((c) => edge * vp[c * 4 + 3] + s * vp[c * 4 + row]), l = Math.hypot(p[0], p[1], p[2]); return p.map((v) => v / l) })
   const outside = (planes, x, y, z) => planes.some((p) => p[0] * x + p[1] * y + p[2] * z + p[3] < -10)
-  function sortTrees(vp, eye, mirrored, frame) {
+  function sortTrees(vp, eye, mirrored, frame, veiled) {
     // The margin of the test covers small movements, so a resting camera reuses the last result.
-    const view = [...eye, vp[3] * 60, vp[7] * 60, vp[11] * 60, vp[0] * 60, mirrored ? 9 : 0]
+    const view = [...eye, vp[3] * 60, vp[7] * 60, vp[11] * 60, vp[0] * 60, mirrored ? 9 : 0, veiled ? 9 : 0]
     if (seenFrom?.every((v, i) => Math.abs(v - view[i]) < 1.5)) return
     seenFrom = view
     const planes = sides(vp), under = mirrored && sides(mirrored, frame)
@@ -287,7 +325,7 @@ async function start() {
         const x = data[i], y = data[i + 1] + 2.5, z = data[i + 2]
         // Every third tree is enough for the image of the far woods.
         if (under && (x - eye[0]) ** 2 + (z - eye[2]) ** 2 < (i % 24 ? 55 * 55 : Infinity) && !outside(under, x, y, z)) { for (let k = 0; k < 8; k++) below.data[c * 8 + k] = data[i + k]; c++ }
-        if (outside(planes, x, y, z)) continue
+        if (outside(planes, x, y, z) || (veiled && buried(x, y + 1.5 * data[i + 5], z))) continue
         const close = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2 < 58 * 58, into = close ? near.data : far.data, at = close ? a++ : b++
         for (let k = 0; k < 8; k++) into[at * 8 + k] = data[i + k]
       }
@@ -298,7 +336,7 @@ async function start() {
   // Still things: the kind for the shader, and the mesh. The lake mirrors only the large ones.
   const large = [
     [1, instanced(shape.house, world.houses.flatMap(([x, y, z, a, w, t, d]) => [x, y, z, a, w * 1.25, t * 1.25, d * 1.25, 0]))],
-    [2, instanced(shape.lantern, world.lanterns.flatMap(([x, y, z], i) => [x, y, z, i, 0.95, 0.95, 0.95, 0]))],
+    [2, instanced(shape.lantern, lampItems())],
     // The great cedar of the mountain is the largest of the old ones.
     [1, instanced(shape.giant, [...one(sacred.sugi, 0.4, 1.12), ...woods.giants.flat()])]
   ]
@@ -328,9 +366,53 @@ async function start() {
   }
   const glow = gl.createVertexArray()
   gl.bindVertexArray(glow)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(world.lanterns.flatMap(([x, y, z], i) => [x, y + 0.75, z, i])), gl.STATIC_DRAW)
-  attribute(0, 3, 4, 0, 1); attribute(1, 1, 4, 3, 1)
+  const glowBuffer = gl.createBuffer(), glowItems = () => new Float32Array(lamps.flatMap(({ id, power, at: [x, y, z] }) => [x, y + 0.75, z, id, power]))
+  gl.bindBuffer(gl.ARRAY_BUFFER, glowBuffer)
+  gl.bufferData(gl.ARRAY_BUFFER, glowItems(), gl.STATIC_DRAW)
+  attribute(0, 3, 5, 0, 1); attribute(1, 1, 5, 3, 1); attribute(2, 1, 5, 4, 1)
+
+  // Posts that come after the land is built get their lanterns without a jump: the others move a little along the trail to make room, and the new ones brighten.
+  let moving = 1
+  function welcome(list) {
+    const key = (post) => post.p.toLowerCase(), before = new Map(posts.map((post, i) => [key(post), lamps[i]])), shown = posts[chosen], newestShown = chosen === posts.length - 1
+    let id = lamps.length
+    const next = list.map((post, i) => {
+      const to = lanternShare(i, list.length), old = before.get(key(post))
+      return old ? Object.assign(old, { from: old.to, to }) : { id: id++, from: to, to, power: 0, fresh: true, at: [0, 0, 0] }
+    })
+    if (id > lamps.length || posts.some((post, i) => key(post) !== key(list[i]))) moving = 0
+    lamps.splice(0, lamps.length, ...next)
+    posts = list
+    chosen = picked = -1
+    choose(newestShown ? posts.length - 1 : posts.findIndex((post) => key(post) === key(shown)))
+    tell()
+    wake()
+  }
+  // The part of the ground where lanterns shine, as columns and rows of the mask.
+  const lampArea = [-92, 2, -58, -2].map((v) => Math.round((v + HALF) / (2 * HALF) * (n - 1)))
+  function moveLamps(dt) {
+    moving = calm.matches ? 1 : Math.min(1, moving + dt / 2.6)
+    const f = ease(0, 1, moving), [x0, x1, z0, z1] = lampArea, w = x1 - x0, ht = z1 - z0
+    const light = new Uint8Array(n * n), part = new Uint8Array(w * ht * 4)
+    for (const lamp of lamps) {
+      const [x, z] = trailPoint(mix(lamp.from, lamp.to, f))
+      if (lamp.fresh) lamp.power = f
+      lamp.at = [x, read(h, n, HALF, x, z), z]
+      lanternLight(light, n, x, z, lamp.power)
+    }
+    for (let j = 0, o = 0; j < ht; j++) for (let i = 0; i < w; i++, o += 4) {
+      const k = (j + z0) * n + i + x0
+      part[o] = world.mask[k * 4]; part[o + 1] = world.mask[k * 4 + 1]; part[o + 2] = world.mask[k * 4 + 2]; part[o + 3] = light[k]
+    }
+    gl.bindTexture(gl.TEXTURE_2D, T.uMask)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, z0, w, ht, gl.RGBA, gl.UNSIGNED_BYTE, part)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    const mesh = large[1][1], items = lampItems()
+    mesh.instances = lamps.length
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(items), gl.DYNAMIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, glowBuffer); gl.bufferData(gl.ARRAY_BUFFER, glowItems(), gl.DYNAMIC_DRAW)
+    shadowKey = ''
+  }
 
   // ---- render targets ----
   const shadowTex = texture(gl.DEPTH_COMPONENT24, 2048, 2048, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null)
@@ -400,13 +482,23 @@ async function start() {
     el.textContent = text
     layer.append(el)
     labels.push({ el, pos, chapter, kind })
+    return labels.at(-1)
   }
-  let lastYear = ''
-  posts.forEach((post, i) => {
-    const year = post.d.slice(0, 4)
-    if (year !== lastYear && ['2015', '2019', '2023', '2026'].includes(year)) label('year', 1, [world.lanterns[i][0], world.lanterns[i][1] + 1.6, world.lanterns[i][2]], year)
-    lastYear = year
-  })
+  const years = new Map()
+  /** Writes the number of posts, and marks the first lantern of some years. */
+  function tell() {
+    document.querySelector('#count').textContent = posts.length
+    let lastYear = ''
+    posts.forEach((post, i) => {
+      const year = post.d.slice(0, 4)
+      if (year !== lastYear && ['2015', '2019', '2023', '2026'].includes(year)) {
+        if (!years.has(year)) years.set(year, label('year', 1, [0, 0, 0], year))
+        years.get(year).lamp = lamps[i]
+      }
+      lastYear = year
+    })
+  }
+  tell()
   SUBJECTS.forEach((s, i) => label('subject', 2, [world.signs[i][0], heightAt(...world.signs[i]) + 3.2, world.signs[i][1]], s.name[LANG], `${MANABI}/${s.slug}/`))
   for (const s of FIELDS_OF_STUDY) label('study', 3, [s.at[0], heightAt(...s.at) + 2.4, s.at[1]], s.name[LANG])
 
@@ -421,7 +513,6 @@ async function start() {
     card.querySelector('b').textContent = posts[i].t
   }
   choose(posts.length - 1)
-  document.querySelector('#count').textContent = posts.length
 
   // ---- input ----
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 }
@@ -477,6 +568,7 @@ async function start() {
     const goal = scrollPosition()
     position = calm.matches ? Math.round(goal) : mix(position, goal, 1 - Math.exp(-dt * 4.5))
     if (Math.abs(position - goal) < 0.0004) position = goal
+    if (moving < 1) moveLamps(dt)
     resize()
     const aspect = F.w / F.h, portrait = portraitOf(aspect)
     const day = sampleDay(position), cam = sampleCamera(position, portrait)
@@ -505,7 +597,7 @@ async function start() {
     const U = {
       ...T, ...wide, uVP: vp, uInv: inv, uShadowVP: sv, uCam: eye, uSun: day.sun, uSunC: day.sunC, uTop: day.top, uHor: day.hor, uAmb: day.amb,
       uTime: clock, uFog: day.fog, uMist: day.mist, uVeil: 1 - ease(0.35, 0.85, position), uStars: day.stars, uLamp: day.lamp, uMoon: day.moon, uSky: skyMatrix(pole(aspect), clock), uHalf: HALF, uGrid: grid, uShadow: shadowTex, uDepth: F.depth, uMirror: F.mirror.t,
-      uSlab: day.slab, uSteps: phone ? 26 : 40, uFrame: 0, uRes: [F.w, F.h], uNear: near, uFar: farPlane, uHot: position > 0.6 && position < 1.4 ? chosen : -1
+      uSlab: day.slab, uSteps: phone ? 26 : 40, uFrame: 0, uRes: [F.w, F.h], uNear: near, uFar: farPlane, uHot: position > 0.6 && position < 1.4 ? lamps[chosen].id : -1
     }
 
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
@@ -520,7 +612,8 @@ async function start() {
 
     move()
     const lake = lakeFrame(vp), mirrored = lake && mul(vp, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * LAKE_LEVEL, 0, 1])
-    sortTrees(vp, eye, mirrored, lake)
+    const veiled = U.uVeil > 0.99
+    sortTrees(vp, eye, mirrored, lake, veiled)
     if (!mirrored) { gl.bindFramebuffer(gl.FRAMEBUFFER, F.mirror.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) } else {
       const M = { ...U, uVP: mirrored, uCam: [eye[0], 2 * LAKE_LEVEL - eye[1], eye[2]], uFog: day.fog * 0.6, uLamp: day.lamp * 0.62, uMirror: undefined }
       gl.bindFramebuffer(gl.FRAMEBUFFER, F.mirrorDraw); gl.viewport(0, 0, F.mirror.w, F.mirror.h)
@@ -538,7 +631,7 @@ async function start() {
     // Things that hide the ground come first, so the costly ground is shaded only where it shows.
     for (const [kind, m, own] of [...O, ...groves.map((g) => [0, g.near, g.look]), ...groves.map((g) => [0, g.far, g.look])]) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     for (const { own, m } of movers) { use(P.object, { ...U, ...own, uKind: 3 }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
-    use(P.field, { ...U, ...fine }); grounded(field); use(P.terrain, U); grounded(terrain)
+    use(P.field, { ...U, ...fine, uGrid: veiled ? veiledGrid : fine.uGrid }); grounded(veiled ? veiledField : field); use(P.terrain, U); grounded(terrain)
     if (position < 3.6) { use(P.bird, U); gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 6 * 26) }
     gl.depthFunc(gl.LEQUAL); use(P.sky, U); quad(); gl.depthFunc(gl.LESS)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.resolve)
@@ -576,6 +669,7 @@ async function start() {
     }
     const floor = small.matches ? chapters.map((el) => el.firstElementChild.getBoundingClientRect().top - 16) : null
     for (const l of labels) {
+      if (l.lamp) { const [x, y, z] = l.lamp.at; l.pos = [x, y + 1.6, z] }
       const near = 1 - ease(0.22, 0.42, Math.abs(position - l.chapter))
       let show = near
       if (show > 0) {
@@ -595,7 +689,7 @@ async function start() {
       l.el.style.opacity = show
       l.el.style.visibility = show > 0.05 ? 'visible' : 'hidden'
     }
-    screenLanterns = Math.abs(position - 1) < 0.4 ? world.lanterns.map(([x, y, z]) => project([x, y + 0.7, z])) : []
+    screenLanterns = Math.abs(position - 1) < 0.4 ? lamps.map(({ at: [x, y, z] }) => project([x, y + 0.7, z])) : []
     const m = Math.round(day.time * 60 / 2) * 2
     const text = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
     if (clockEl.textContent !== text) clockEl.textContent = text
@@ -633,6 +727,7 @@ async function start() {
   addEventListener('resize', wake)
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = -1; root.classList.add('flat'); root.classList.remove('ready') })
   wake()
+  newest.then((list) => { if (list !== posts) welcome(list) })
 }
 
 start().catch((error) => {

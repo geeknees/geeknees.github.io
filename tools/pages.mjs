@@ -16,6 +16,9 @@ const PROFILES = [
 ]
 const COUNT = '<span id="count">46</span>'
 
+// Everything the scene needs, so the browser fetches it all at once instead of file by file.
+const MODULES = ['main', 'world', 'camera', 'sky', 'models', 'life', 'shaders', 'worker']
+
 const LANGUAGES = {
   en: { path: '/', name: 'English', lang: 'en', locale: 'en_US', diaryPath: '/en' },
   ja: { path: '/ja/', name: '日本語', lang: 'ja', locale: 'ja_JP', diaryPath: '' },
@@ -105,6 +108,9 @@ ${alternates.map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" hre
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${['display-latin', 'text-latin', ...(code === 'en' ? [] : [`display-${code}`])].map((f) => `<link rel="preload" href="/assets/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="/style.css">
+${MODULES.map((m) => `<link rel="modulepreload" href="/assets/${m}.js">`).join('\n')}
+<link rel="preload" href="/assets/posts-${code}.json" as="fetch" crossorigin>
+<link rel="preconnect" href="${DIARY}" crossorigin>
 <script type="application/ld+json">${JSON.stringify(person(code))}</script>
 <script type="module" src="/assets/main.js"></script>
 <script type="module" src="/assets/sound.js"></script>

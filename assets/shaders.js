@@ -1,6 +1,6 @@
 // ABOUTME: GLSL sources for the landscape: terrain, objects, clouds, and the final grade.
 // ABOUTME: One wind function moves the trees, rice, water, and clouds together.
-import { WIND, MOUNTAIN, FIELD, LAKE_LEVEL } from './world.js'
+import { WIND, MOUNTAIN, FIELD, LAKE_LEVEL, SWELL, ROCK, BURIED } from './world.js'
 import { PALETTE } from './models.js'
 import { CASSIOPEIA, star } from './sky.js'
 
@@ -71,7 +71,9 @@ void main(){
 }`
 
 const ground = scene + shadow + hash + wind + mist + out0 + `
-uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
+uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; uniform float uVeil; in vec3 vP;
+// Ground deep inside the dawn cloud over the terraces: nobody sees it, so one color is enough. The same test as in world.js.
+bool buried(vec3 p){ return uVeil > .99 && p.y < ${f(BURIED.below)} && length(p.xz - ${vec(FIELD)}) < ${f(BURIED.within)} && length(p.xz - ${vec(ROCK)}) > ${f(BURIED.clear)}; }
 vec2 here(vec2 p){ float n = float(textureSize(uNormal, 0).x); return (((p - uArea.xy) / uArea.z * .5 + .5) * (n - 1.) + .5) / n; }
 vec3 ripple(vec2 w, float size){
   float e = .12, t = uTime;
@@ -140,6 +142,7 @@ vec3 terrace(vec3 p, vec3 v, vec4 plot, vec3 tint, vec3 light, float mid, float 
 const terrainMain = (terraced, mirrored) => `
 void main(){
   ${mirrored ? `if (vP.y < ${f(LAKE_LEVEL + 0.03)}) discard;` : ''}
+  ${mirrored ? '' : 'if (buried(vP)) { o = vec4(fogged(vec3(.05, .07, .03) * (uSunC * .2 + uAmb), vP), 1.); return; }'}
   vec2 uv = here(vP.xz);
   vec4 nt = texture(uNormal, uv), m = texture(uMask, uv);
   vec3 v = normalize(vP - uCam); float dist = length(vP - uCam);
@@ -324,8 +327,8 @@ export const cloudFS = head + scene + out0 + `
 in vec2 vU; uniform mat4 uInv; uniform sampler2D uDepth; uniform sampler3D uNoise;
 uniform sampler2D uDrape; uniform vec4 uSlab; uniform int uSteps; uniform float uFrame, uVeil;
 const vec2 WIND = ${vec(WIND)};
-float dens(vec3 p, vec2 bend, bool cheap){
-  float t = (p.y - uSlab.x) / (uSlab.y - uSlab.x); if (t < 0. || t > 1.) return 0.;
+float dens(vec3 p, vec3 bend, bool cheap){
+  float t = (p.y - uSlab.x) / (uSlab.y + bend.z - uSlab.x); if (t < 0. || t > 1.) return 0.;
   float env = smoothstep(0., .18, t) * smoothstep(1., .35, t);
   // The whole sheet drifts with the wind while its lumps slowly rise and dissolve.
   vec3 w = vec3(WIND.x * uTime, uTime * -.14, WIND.y * uTime); w.xz += vec2(-WIND.y, WIND.x) * bend.y;
@@ -336,18 +339,22 @@ float dens(vec3 p, vec2 bend, bool cheap){
   return clamp((n - (1. - (uSlab.z + bend.x) * env)) * 5., 0., 1.) * uSlab.w;
 }
 // Clouds pile up on the windward side of hills, thin out behind them, and slide around their flanks.
-vec2 drape(vec3 p){
-  if (uSlab.x > 24.) return vec2(0.);
+vec3 drape(vec3 p){
+  if (uSlab.x > 24.) return vec3(0.);
   vec4 g = texture(uDrape, p.xz / uHalf * .5 + .5); vec3 h = g.rgb * 64. - p.y;
   float pile = smoothstep(-5., 7., h.g), lee = smoothstep(-4., 8., h.b) * (1. - pile);
-  // At dawn the valley of the terraces is full of cloud.
+  vec2 usual = vec2(.13 * pile - .17 * lee, (g.a - .5) * 22.);
+  if (uVeil <= 0.) return vec3(usual, 0.);
+  // At dawn the valley of the terraces is full of cloud, which climbs the slope to cover the highest fields.
   float veil = uVeil * smoothstep(58., 40., length(p.xz - ${vec(FIELD)}));
-  return vec2(mix(.13 * pile - .17 * lee, .9, veil), (g.a - .5) * 22.);
+  // It parts around the one rock in front.
+  float part = uVeil * smoothstep(12., 4., length(p.xz - ${vec(ROCK)})); veil *= 1. - part;
+  return vec3(mix(usual.x, .9, veil) - .34 * part, usual.y, veil * smoothstep(8., 17., g.r * 64.) * ${f(SWELL)});
 }
 void main(){
   float z = texture(uDepth, vU).r;
   vec4 q = uInv * vec4(vU * 2. - 1., z * 2. - 1., 1.); vec3 e = q.xyz / q.w - uCam; float far = z >= 1. ? 520. : length(e); vec3 d = normalize(e);
-  float a = (uSlab.x - uCam.y) / d.y, b = (uSlab.y - uCam.y) / d.y;
+  float a = (uSlab.x - uCam.y) / d.y, b = (uSlab.y + uVeil * ${f(SWELL)} - uCam.y) / d.y;
   float t0 = max(min(a, b), 0.), t1 = min(max(a, b), far); o = vec4(0.);
   if (t1 <= t0 || uSlab.w <= 0.) return;
   t1 = min(t1, t0 + 190.);
@@ -356,11 +363,11 @@ void main(){
   float T = 1.; vec3 c = vec3(0.); float s = dot(d, uSun);
   float phase = .55 + 1.5 * pow(max(s, 0.), 6.) + .25 * s * s, first = -1.;
   for (int i = 0; i < uSteps; i++) {
-    float t = t0 + (float(i) + j) * dt; vec3 p = uCam + d * t; vec2 bend = drape(p); float r = dens(p, bend, false);
+    float t = t0 + (float(i) + j) * dt; vec3 p = uCam + d * t; vec3 bend = drape(p); float r = dens(p, bend, false);
     if (r > .002) {
       if (first < 0.) first = t;
       float sh = exp(-(dens(p + uSun * 2.2, bend, true) + dens(p + uSun * 5.5, bend, true) * 1.4) * 3.6);
-      float up = clamp((p.y - uSlab.x) / (uSlab.y - uSlab.x), 0., 1.);
+      float up = clamp((p.y - uSlab.x) / (uSlab.y + bend.z - uSlab.x), 0., 1.);
       vec3 l = uSunC * sh * phase * .36 + mix(uHor * .55 + uAmb * .4, uTop * .5 + uAmb * 1.5, up) * (.55 + .45 * up);
       float k = 1. - exp(-r * dt * .34); c += T * k * l; T *= 1. - k; if (T < .015) break;
     }
@@ -371,12 +378,12 @@ void main(){
 }`
 
 export const glowVS = head + scene + `
-layout(location=0) in vec3 iP; layout(location=1) in float iI;
+layout(location=0) in vec3 iP; layout(location=1) in float iI; layout(location=2) in float iA;
 uniform vec2 uRes; uniform float uHot; out vec2 vQ; out float vA; out float vD; out vec2 vS;
 void main(){
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vec4 p = uVP * vec4(iP, 1.);
   float hot = iI == uHot ? 1. : 0.;
-  float size = (1.9 + hot * 2.6) * (.94 + .06 * sin(uTime * 2.2 + iI * 5.)); vQ = c; vA = 1. + hot * 1.6; vD = p.w;
+  float size = (1.9 + hot * 2.6) * (.94 + .06 * sin(uTime * 2.2 + iI * 5.)); vQ = c; vA = (1. + hot * 1.6) * iA; vD = p.w;
   float px = max(size * 2.75 * uRes.y / p.w, 7.);
   p.xy += c * px / uRes * p.w; gl_Position = p; vS = p.xy / p.w * .5 + .5;
 }`
