@@ -11,15 +11,15 @@ const DIARY = 'https://nikki.geeknees.com'
 const MANABI = 'https://manabi.geeknees.com'
 // `at` decides which fields a subject gets. `sign` moves its label to one of them that stays on screen.
 const SUBJECTS = [
-  { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [38, -12], sign: [35.5, -3.8], color: [196, 176, 84] },
-  { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [58, -14], sign: [53, -9], color: [122, 158, 78] },
-  { name: { ja: '理科', en: 'Science', zh: '理科' }, slug: 'science', at: [70, 2], sign: [62.7, 10], color: [92, 138, 92] },
-  { name: { ja: '社会', en: 'Social studies', zh: '社会' }, slug: 'social', at: [28, 4], sign: [39, 3.3], color: [184, 132, 74] },
-  { name: { ja: '英語', en: 'English', zh: '英语' }, slug: 'english/elementary-foreign-language-summary', at: [48, 5], color: [214, 196, 92] },
-  { name: { ja: '音楽', en: 'Music', zh: '音乐' }, slug: 'music', at: [64, 20], color: [150, 126, 178] },
-  { name: { ja: '図工・アート', en: 'Art', zh: '美术' }, slug: 'art', at: [33, 20], sign: [42, 15.4], color: [196, 104, 98] },
-  { name: { ja: '家庭科', en: 'Home economics', zh: '家政' }, slug: 'home-economics', at: [49, 26], color: [212, 190, 160] },
-  { name: { ja: '体育', en: 'PE', zh: '体育' }, slug: 'physical-education', at: [48, -4], color: [138, 170, 64] }
+  { name: { ja: '国語', en: 'Japanese', zh: '国语（日语）' }, slug: 'japanese', at: [37, -19], sign: [36, -9], color: [196, 176, 84] },
+  { name: { ja: '算数・数学', en: 'Math', zh: '数学' }, slug: 'math/elementary-math-overview', at: [63, -21], sign: [57, -14], color: [122, 158, 78] },
+  { name: { ja: '理科', en: 'Science', zh: '理科' }, slug: 'science', at: [78, -1], sign: [68, 8], color: [92, 138, 92] },
+  { name: { ja: '社会', en: 'Social studies', zh: '社会' }, slug: 'social', at: [25, 1], sign: [39, 1], color: [184, 132, 74] },
+  { name: { ja: '英語', en: 'English', zh: '英语' }, slug: 'english/elementary-foreign-language-summary', at: [50, 2], color: [214, 196, 92] },
+  { name: { ja: '音楽', en: 'Music', zh: '音乐' }, slug: 'music', at: [70, 21], color: [150, 126, 178] },
+  { name: { ja: '図工・アート', en: 'Art', zh: '美术' }, slug: 'art', at: [31, 21], sign: [42, 14], color: [196, 104, 98] },
+  { name: { ja: '家庭科', en: 'Home economics', zh: '家政' }, slug: 'home-economics', at: [51, 29], color: [212, 190, 160] },
+  { name: { ja: '体育', en: 'PE', zh: '体育' }, slug: 'physical-education', at: [50, -9], color: [138, 170, 64] }
 ]
 const FIELDS_OF_STUDY = [
   { name: { ja: '教育研究', en: 'Education research', zh: '教育研究' }, at: [-31, 59] },
@@ -68,11 +68,11 @@ function invert(m) {
 // ---- the day ----
 // Light at each chapter. `p` is the chapter position along the page.
 const DAY = [
-  { p: 0, time: 5.4, sun: [0.8, 0.13, -0.5], sunC: [3.9, 1.75, 0.8], top: [0.075, 0.13, 0.29], hor: [0.62, 0.36, 0.3], amb: [0.13, 0.16, 0.27], fog: 0.0042, stars: 0.12, lamp: 0.75, slab: [6, 21, 0.76, 1], exp: 1.05 },
-  { p: 1, time: 7.6, sun: [0.72, 0.42, 0.42], sunC: [2.9, 2.2, 1.5], top: [0.12, 0.25, 0.5], hor: [0.56, 0.57, 0.6], amb: [0.2, 0.25, 0.35], fog: 0.0036, stars: 0, lamp: 0.24, slab: [5, 15, 0.5, 0.7], exp: 0.9 },
-  { p: 2, time: 12, sun: [-0.42, 0.82, 0.3], sunC: [2.75, 2.5, 2.1], top: [0.12, 0.3, 0.62], hor: [0.55, 0.67, 0.78], amb: [0.24, 0.3, 0.4], fog: 0.0028, stars: 0, lamp: 0, slab: [27, 38, 0.36, 0.5], exp: 0.86 },
-  { p: 3, time: 16.8, sun: [-0.8, 0.27, -0.42], sunC: [3.9, 1.95, 0.85], top: [0.11, 0.17, 0.36], hor: [0.6, 0.42, 0.36], amb: [0.25, 0.27, 0.4], fog: 0.0026, stars: 0, lamp: 0.55, slab: [2, 7, 0.36, 0.3], exp: 1.12 },
-  { p: 4, time: 20.2, sun: MOON, sunC: [0.15, 0.21, 0.36], top: [0.008, 0.016, 0.045], hor: [0.035, 0.055, 0.105], amb: [0.025, 0.037, 0.07], fog: 0.003, stars: 1, lamp: 1.15, slab: [3, 11, 0.42, 0.5], exp: 1.5 }
+  { p: 0, time: 5.4, sun: [0.8, 0.13, -0.5], sunC: [3.9, 1.75, 0.8], top: [0.075, 0.13, 0.29], hor: [0.62, 0.36, 0.3], amb: [0.13, 0.16, 0.27], mist: 0.6, fog: 0.0042, stars: 0.12, lamp: 0.75, slab: [6, 21, 0.76, 1], exp: 1.05 },
+  { p: 1, time: 7.6, sun: [0.72, 0.42, 0.42], sunC: [2.9, 2.2, 1.5], top: [0.12, 0.25, 0.5], hor: [0.56, 0.57, 0.6], amb: [0.2, 0.25, 0.35], mist: 0.95, fog: 0.0036, stars: 0, lamp: 0.24, slab: [5, 15, 0.5, 0.7], exp: 0.9 },
+  { p: 2, time: 12, sun: [-0.42, 0.82, 0.3], sunC: [2.75, 2.5, 2.1], top: [0.12, 0.3, 0.62], hor: [0.55, 0.67, 0.78], amb: [0.24, 0.3, 0.4], mist: 0.3, fog: 0.0028, stars: 0, lamp: 0, slab: [27, 38, 0.36, 0.5], exp: 0.86 },
+  { p: 3, time: 16.8, sun: [-0.8, 0.27, -0.42], sunC: [3.9, 1.95, 0.85], top: [0.11, 0.17, 0.36], hor: [0.6, 0.42, 0.36], amb: [0.25, 0.27, 0.4], mist: 0.35, fog: 0.0026, stars: 0, lamp: 0.55, slab: [2, 7, 0.36, 0.3], exp: 1.12 },
+  { p: 4, time: 20.2, sun: MOON, sunC: [0.15, 0.21, 0.36], top: [0.008, 0.016, 0.045], hor: [0.035, 0.055, 0.105], amb: [0.025, 0.037, 0.07], mist: 0.35, fog: 0.003, stars: 1, lamp: 1.15, slab: [3, 11, 0.42, 0.5], exp: 1.5 }
 ]
 function sampleDay(p) {
   let i = 0
@@ -107,12 +107,13 @@ async function loadPosts() {
 // ---- trees ----
 // Colors for each species in world.js: leaf range, autumn color and how many wear it, bark, and how far the wind bends it.
 const LEAVES = [
-  { uLeafA: [0.028, 0.062, 0.026], uLeafB: [0.075, 0.105, 0.032], uLeafC: [0.24, 0.115, 0.03], uTurned: 0.13, uBark: [0.07, 0.045, 0.03], uSway: 0.55, wide: 1, tall: 1 },
-  { uLeafA: [0.02, 0.048, 0.028], uLeafB: [0.045, 0.078, 0.034], uLeafC: [0.07, 0.085, 0.03], uTurned: 0.2, uBark: [0.12, 0.06, 0.035], uSway: 0.32, wide: 0.95, tall: 0.92 },
-  { uLeafA: [0.06, 0.095, 0.024], uLeafB: [0.15, 0.145, 0.034], uLeafC: [0.29, 0.13, 0.025], uTurned: 0.3, uBark: [0.13, 0.115, 0.095], uSway: 0.7, wide: 0.98, tall: 0.95 },
-  { uLeafA: [0.1, 0.105, 0.028], uLeafB: [0.21, 0.11, 0.028], uLeafC: [0.26, 0.075, 0.022], uTurned: 0.35, uBark: [0.08, 0.06, 0.045], uSway: 0.9, wide: 1.05, tall: 1.05 },
-  { uLeafA: [0.1, 0.14, 0.035], uLeafB: [0.17, 0.185, 0.05], uLeafC: [0.23, 0.2, 0.05], uTurned: 0.25, uBark: [0.09, 0.07, 0.05], uSway: 1.5, wide: 1.05, tall: 0.95 },
-  { uLeafA: [0.035, 0.07, 0.03], uLeafB: [0.065, 0.1, 0.036], uLeafC: [0.09, 0.1, 0.035], uTurned: 0.2, uBark: [0.27, 0.105, 0.05], uSway: 0.6, wide: 1.05, tall: 1 }
+  { uLeafA: [0.022, 0.05, 0.022], uLeafB: [0.05, 0.085, 0.03], uLeafC: [0.052, 0.074, 0.026], uTurned: 0.12, uBark: [0.09, 0.065, 0.045], uSway: 0.5, uMossy: 0.9, wide: 1.05, tall: 1.15 },
+  { uLeafA: [0.02, 0.046, 0.024], uLeafB: [0.05, 0.082, 0.032], uLeafC: [0.055, 0.076, 0.03], uTurned: 0.2, uBark: [0.15, 0.09, 0.058], uSway: 0.3, uMossy: 1, wide: 1.1, tall: 1.05 },
+  { uLeafA: [0.026, 0.058, 0.018], uLeafB: [0.07, 0.105, 0.028], uLeafC: [0.09, 0.108, 0.03], uTurned: 0.14, uBark: [0.11, 0.095, 0.075], uSway: 0.65, uMossy: 1, wide: 1.1, tall: 1.05 },
+  { uLeafA: [0.07, 0.09, 0.026], uLeafB: [0.14, 0.11, 0.03], uLeafC: [0.2, 0.085, 0.026], uTurned: 0.3, uBark: [0.08, 0.06, 0.045], uSway: 0.9, uMossy: 0.3, wide: 1.05, tall: 1.05 },
+  { uLeafA: [0.06, 0.1, 0.028], uLeafB: [0.11, 0.14, 0.04], uLeafC: [0.15, 0.15, 0.045], uTurned: 0.2, uBark: [0.09, 0.07, 0.05], uSway: 1.5, uMossy: 0.6, wide: 1.05, tall: 0.95 },
+  { uLeafA: [0.028, 0.058, 0.026], uLeafB: [0.055, 0.088, 0.032], uLeafC: [0.08, 0.09, 0.032], uTurned: 0.2, uBark: [0.22, 0.1, 0.055], uSway: 0.6, uMossy: 0.2, wide: 1.05, tall: 1 },
+  { uLeafA: [0.045, 0.085, 0.022], uLeafB: [0.085, 0.13, 0.032], uLeafC: [0.17, 0.1, 0.028], uTurned: 0.14, uBark: [0.29, 0.125, 0.062], uSway: 0.9, uMossy: 0.25, wide: 1.1, tall: 1.15 }
 ]
 
 async function start() {
@@ -125,7 +126,7 @@ async function start() {
     const w = new Worker('/assets/worker.js', { type: 'module' })
     w.onmessage = (e) => { resolve(e.data); w.terminate() }
     w.onerror = (e) => reject(new Error(e.message))
-    w.postMessage({ size: phone ? 512 : 768, patch: phone ? 240 : 448, trees: phone ? 6000 : 15000, posts: posts.length, subjects: SUBJECTS, clear: cameraPath(),
+    w.postMessage({ size: phone ? 512 : 768, patch: phone ? 264 : 480, trees: phone ? 6000 : 15000, posts: posts.length, subjects: SUBJECTS, clear: cameraPath(),
       views: [[1, 1.6], [1, 0.46], [2, 1.6], [3, 1.6], [4, 1.6]].map(([p, aspect]) => restingCamera(p, aspect).eye) })
   })
   const { n, h } = world
@@ -191,10 +192,10 @@ async function start() {
   }
   const bytes = (size, data) => texture(gl.RGBA8, size, size, gl.RGBA, gl.UNSIGNED_BYTE, data, gl.LINEAR, true)
   const T = {
-    uHeight: texture(gl.R16F, n, n, gl.RED, gl.FLOAT, h), uNormal: bytes(n, world.normal), uMask: bytes(n, world.mask),
+    uHeight: texture(gl.RG16F, n, n, gl.RG, gl.FLOAT, world.canopy), uNormal: bytes(n, world.normal), uMask: bytes(n, world.mask),
     uDrape: bytes(world.drape.n, world.drape.data)
   }
-  T.uWideMask = T.uMask
+  T.uWideMask = T.uMask; T.uWideNormal = T.uNormal
   const { patch } = world
   const wide = { uGround: T.uHeight, uArea: [0, 0, HALF] }
   const fine = {
@@ -254,17 +255,39 @@ async function start() {
     const [x, y, z, s, r, kind] = world.trees.subarray(i, i + 6), { wide: w, tall } = LEAVES[kind]
     treeItems[kind].push(x, y, z, r * 6.28, s * (0.9 + r * 0.25) * w, s * tall, s * (0.9 + r * 0.25) * w, r)
   }
-  const { sacred, life } = world
+  const { sacred, woods, life } = world
   const one = ([x, y, z], turn = 0, size = 1) => [x, y, z, turn, size, size, size, 0]
+  // Trees: `all` casts the shadows; `near` and `far` hold only what the camera sees, with a detailed and a light mesh.
+  const groves = LEAVES.map((look, i) => ({ look, all: instanced(shape.trees.far[i], treeItems[i]), near: instanced(shape.trees.near[i], treeItems[i], gl.DYNAMIC_DRAW), far: instanced(shape.trees.far[i], treeItems[i], gl.DYNAMIC_DRAW) }))
+  let seenFrom = null
+  function sortTrees(vp, eye) {
+    // The margin of the test covers small movements, so a resting camera reuses the last result.
+    const view = [...eye, vp[3] * 60, vp[7] * 60, vp[11] * 60, vp[0] * 60]
+    if (seenFrom?.every((v, i) => Math.abs(v - view[i]) < 1.5)) return
+    seenFrom = view
+    const planes = [[1, 0], [-1, 0], [1, 1], [-1, 1]].map(([s, row]) => { const p = [0, 1, 2, 3].map((c) => vp[c * 4 + 3] + s * vp[c * 4 + row]), l = Math.hypot(p[0], p[1], p[2]); return p.map((v) => v / l) })
+    for (const { all: { data }, near, far } of groves) {
+      let a = 0, b = 0
+      for (let i = 0; i < data.length; i += 8) {
+        const x = data[i], y = data[i + 1] + 2.5, z = data[i + 2]
+        if (planes.some((p) => p[0] * x + p[1] * y + p[2] * z + p[3] < -10)) continue
+        const close = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2 < 58 * 58, into = close ? near.data : far.data, at = close ? a++ : b++
+        for (let k = 0; k < 8; k++) into[at * 8 + k] = data[i + k]
+      }
+      near.instances = a; far.instances = b
+      for (const m of [near, far]) { gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data, 0, m.instances * 8) }
+    }
+  }
   // Still things: the kind for the shader, the mesh, and its own values.
   const O = [
-    ...shape.trees.map((mesh, i) => [0, instanced(mesh, treeItems[i]), LEAVES[i]]),
     [1, instanced(shape.house, world.houses.flatMap(([x, y, z, a, w, t, d]) => [x, y, z, a, w * 1.25, t * 1.25, d * 1.25, 0]))],
     [2, instanced(shape.lantern, world.lanterns.flatMap(([x, y, z], i) => [x, y, z, i, 0.95, 0.95, 0.95, 0]))],
     [1, instanced(shape.rock, sacred.rocks.flat())],
-    [1, instanced(shape.torii, one(sacred.torii, sacred.torii[3], 1.05))],
     [1, instanced(shape.shrine, one(sacred.shrine, 0.35, 1.15))],
-    [1, instanced(shape.sugi, one(sacred.sugi, 0.4))],
+    // The great cedar of the mountain is the largest of the old ones.
+    [1, instanced(shape.giant, [...one(sacred.sugi, 0.4, 1.12), ...woods.giants.flat()])],
+    [1, instanced(shape.boulder, woods.boulders.flat())], [1, instanced(shape.log, woods.logs.flat())],
+    ...shape.chimneys.map((mesh, i) => [1, instanced(mesh, sacred.chimneys.filter((c) => c[7] === i).flat())]),
     [1, instanced(shape.crag, one(sacred.crag, 0.3))],
     // The same rock, flattened into the wolf's ledge.
     [1, instanced(shape.crag, [sacred.ledge[0] - 0.2, sacred.ledge[1] - 0.9, sacred.ledge[2], 0, 0.9, 0.3, 0.75, 0])]
@@ -458,7 +481,7 @@ async function start() {
     const sv = mul(lp, lv)
     const U = {
       ...T, ...wide, uVP: vp, uInv: inv, uShadowVP: sv, uCam: eye, uSun: day.sun, uSunC: day.sunC, uTop: day.top, uHor: day.hor, uAmb: day.amb,
-      uTime: clock, uFog: day.fog, uStars: day.stars, uLamp: day.lamp, uMoon: day.moon, uSky: skyMatrix(pole(aspect), clock), uHalf: HALF, uGrid: grid, uShadow: shadowTex, uDepth: F.depth,
+      uTime: clock, uFog: day.fog, uMist: day.mist, uVeil: 1 - ease(0.35, 0.85, position), uStars: day.stars, uLamp: day.lamp, uMoon: day.moon, uSky: skyMatrix(pole(aspect), clock), uHalf: HALF, uGrid: grid, uShadow: shadowTex, uDepth: F.depth,
       uSlab: day.slab, uSteps: phone ? 26 : 40, uFrame: 0, uRes: [F.w, F.h], uNear: near, uFar: farPlane, uHot: position > 0.6 && position < 1.4 ? chosen : -1
     }
 
@@ -469,12 +492,13 @@ async function start() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT)
       const D = { ...U, uVP: sv, uShadow: undefined, uDepth: undefined }
       use(P.terrainDepth, D); grounded(terrain); use(P.terrainDepth, { ...D, ...fine }); grounded(field)
-      for (const [kind, m, own] of O) { use(P.objectDepth, { ...D, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+      for (const [kind, m, own] of [...groves.map((g) => [0, g.all, g.look]), ...O]) { use(P.objectDepth, { ...D, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.ms); gl.viewport(0, 0, F.w, F.h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     // Things that hide the ground come first, so the costly ground is shaded only where it shows.
-    for (const [kind, m, own] of O) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+    sortTrees(vp, eye)
+    for (const [kind, m, own] of [...O, ...groves.map((g) => [0, g.near, g.look]), ...groves.map((g) => [0, g.far, g.look])]) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     move()
     for (const { own, m } of movers) { use(P.object, { ...U, ...own, uKind: 3 }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     use(P.field, { ...U, ...fine }); grounded(field); use(P.terrain, U); grounded(terrain)

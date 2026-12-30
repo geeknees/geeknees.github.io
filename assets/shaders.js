@@ -1,6 +1,6 @@
 // ABOUTME: GLSL sources for the landscape: terrain, objects, clouds, and the final grade.
 // ABOUTME: One wind function moves the trees, rice, water, and clouds together.
-import { WIND } from './world.js'
+import { WIND, MOUNTAIN, FIELD } from './world.js'
 import { PALETTE } from './models.js'
 import { CASSIOPEIA, star } from './sky.js'
 
@@ -49,6 +49,24 @@ const wind = `
 const vec2 WIND = ${vec(WIND)};
 float gust(vec2 p){ vec2 q = p - WIND * uTime * 3.2; return smoothstep(.22, .82, .68 * vn(q * vec2(.05, .038)) + .32 * vn(q * .13 + 7.)); }
 `
+// Soft volcanic rock in level beds: cream, rose, and ochre.
+const strata = `
+vec3 strata(float y, float bend){
+  float h = y * .55 + bend, a = vn(vec2(h, 3.5)), b = vn(vec2(h * 2.9, 9.5));
+  vec3 c = mix(vec3(.35, .29, .222), vec3(.32, .2, .16), smoothstep(.34, .72, a));
+  c = mix(c, vec3(.31, .215, .115), smoothstep(.62, .86, b) * .6);
+  return mix(c, vec3(.45, .4, .33), smoothstep(.34, .14, b) * .75);
+}
+`
+// Thin mist that gathers low among the trees and drifts with the wind.
+const mist = `
+uniform float uMist;
+vec3 misty(vec3 c, vec3 p, float low){
+  if (uMist * low < .01) return c;
+  float a = uMist * low * smoothstep(12., 80., length(p - uCam)) * smoothstep(.25, .85, vn(p.xz * .06 - WIND * uTime * .035));
+  return mix(c, uHor * .34 + uAmb * .42 + uSunC * .02, a);
+}
+`
 const out0 = 'out vec4 o;\n'
 
 export const terrainVS = head + scene + `
@@ -61,8 +79,8 @@ void main(){
   gl_Position = uVP * vec4(vP, 1.);
 }`
 
-const ground = scene + shadow + hash + wind + out0 + `
-uniform sampler2D uHeight, uNormal, uMask, uWideMask, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
+const ground = scene + shadow + hash + wind + strata + mist + out0 + `
+uniform sampler2D uHeight, uNormal, uMask, uWideMask, uWideNormal, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
 vec2 at(vec2 p){ float n = float(textureSize(uHeight, 0).x); return ((p / uHalf * .5 + .5) * (n - 1.) + .5) / n; }
 vec2 here(vec2 p){ float n = float(textureSize(uNormal, 0).x); return (((p - uArea.xy) / uArea.z * .5 + .5) * (n - 1.) + .5) / n; }
 vec3 ripple(vec2 w, float size){
@@ -77,26 +95,38 @@ vec3 moonlight(vec3 p, vec3 v, vec3 n){
   float path = exp(-dot(need, need) / .02); if (path < .004) return vec3(0.);
   vec2 q = p.xz - WIND * uTime * .55;
   float glint = smoothstep(.6, .92, vn(q * vec2(2.1, 5.)) * .6 + vn(q * vec2(5.3, 9.) + uTime * .22) * .5);
-  return vec3(.86, .92, 1.) * uMoon * shade(p + vec3(0., .1, 0.), .002) * (exp(-dot(d, d) / .0011) * 1.15 + path * (.07 + glint * .95));
+  return vec3(.86, .92, 1.) * uMoon * shade(p + vec3(0., .1, 0.), .002) * (exp(-dot(d, d) / .0011) * 1.15 + path * (.05 + glint * .7));
 }
+// Still, clear water: a mirror of the hills and the sky, broken only where a gust passes.
 vec3 waterColor(vec3 p, vec3 v){
-  vec3 n = ripple(p.xz, .13 + .16 * gust(p.xz));
+  float breeze = gust(p.xz);
+  vec3 n = ripple(p.xz, .012 + .2 * smoothstep(.5, .95, breeze));
   vec3 r = reflect(v, n); r.y = abs(r.y) + .01;
-  vec3 c = sky(r); float len = .8; bool hit = false;
-  for (int i = 0; i < 34; i++) {
+  vec3 c = sky(r); float len = .5, before = 0.; bool hit = false; vec2 g = vec2(0.);
+  for (int i = 0; i < 44; i++) {
     vec3 q = p + r * len; if (q.y > 52. || any(greaterThan(abs(q.xz), vec2(uHalf)))) break;
-    float g = textureLod(uHeight, at(q.xz), 0.).r;
-    if (q.y < g) {
-      vec4 m = textureLod(uWideMask, at(q.xz), 0.);
-      vec3 base = vec3(.05, .07, .035) * (uAmb * 1.4 + uSunC * .35 * max(uSun.y, 0.)) + vec3(1., .5, .16) * m.a * uLamp * 1.1;
-      c = fogged(base, q); hit = true; break;
+    // The red channel is the ground and the green one the trees on it.
+    g = textureLod(uHeight, at(q.xz), 0.).rg;
+    if (q.y < g.r + g.g * 1.7) { hit = true; break; }
+    before = len; len *= 1.1; len += .24;
+  }
+  if (hit) {
+    for (int i = 0; i < 4; i++) {
+      float m = (before + len) * .5; vec3 q = p + r * m; vec2 k = textureLod(uHeight, at(q.xz), 0.).rg;
+      if (q.y < k.r + k.g * 1.7) { len = m; g = k; } else before = m;
     }
-    len *= 1.17; len += .25;
+    vec3 q = p + r * len; vec4 nt = textureLod(uWideNormal, at(q.xz), 0.); vec3 m = normalize(nt.xyz * 2. - 1.);
+    vec3 base = mix(vec3(.07, .09, .032), strata(q.y, .3), smoothstep(.18, .4, 1. - m.y) * smoothstep(4., 9., q.y));
+    base = mix(base, vec3(.022, .042, .018) * (.7 + .6 * vn(q.xz * 1.7 + q.y)), smoothstep(.15, .5, g.g));
+    vec3 l = uSunC * max(dot(m, uSun), 0.) + uAmb * (.55 + .45 * m.y) * nt.a + uHor * .12;
+    c = base * l * .75 + vec3(1., .5, .16) * textureLod(uWideMask, at(q.xz), 0.).a * uLamp * 1.1;
+    // The water itself is fogged later, so its image needs only part of the haze.
+    c = mix(c, fogged(c, q), .3);
   }
   float s = max(dot(r, uSun), 0.);
   if (!hit) c += uSunC * (pow(s, 500.) * 9. + pow(s, 60.) * .25) * step(uMoon, 1e-4);
-  float fr = .06 + .94 * pow(1. - max(dot(-v, n), 0.), 4.);
-  return mix(vec3(.012, .045, .05) * (uAmb * 3. + uSunC * .5), c, fr) + moonlight(p, v, n) * (.35 + .65 * fr);
+  float fr = .3 + .7 * pow(1. - max(dot(-v, n), 0.), 2.4);
+  return mix(vec3(.008, .034, .036) * (uAmb * 3. + uSunC * .4), c, fr) + moonlight(p, v, n) * (.35 + .65 * fr);
 }
 `
 // The terraces: rice that shows the wind, flooded fields and koi ponds that mirror the sky.
@@ -156,17 +186,24 @@ void main(){
   vec3 bump = vec3(b0 - vn(q + vec2(e, 0.)) - .5 * vn((q + vec2(e, 0.)) * 2.3), 0., b0 - vn(q + vec2(0., e)) - .5 * vn((q + vec2(0., e)) * 2.3));
   n = normalize(n + bump * (.35 + slope * .5) * near * (1. - farm));
   }
-  vec3 grass = mix(vec3(.05, .075, .024), vec3(.135, .14, .048), big * .7 + mid * .3);
+  vec3 grass = mix(vec3(.036, .066, .02), vec3(.098, .122, .036), big * .7 + mid * .3);
   grass *= .9 + .24 * breeze;
-  vec3 heath = mix(vec3(.17, .125, .055), vec3(.10, .10, .045), mid);
-  vec3 c = mix(grass, heath, smoothstep(20., 34., vP.y + mid * 6.));
+  // soft marks the diary mountain: bare pale rock with some dry grass on its gentle parts.
+  float soft = smoothstep(35., 23., length(vP.xz - ${vec(MOUNTAIN)}) + 9. * (big - .5));
+  vec3 c = mix(grass, mix(vec3(.15, .125, .06), vec3(.10, .10, .045), mid), smoothstep(20., 34., vP.y + mid * 6.));
+  // Moss lies over everything under the trees.
+  float shadeOf = ${terraced ? '0.' : 'm.g'}, moss = smoothstep(.12, .6, shadeOf + (mid - .5) * .35);
+  c = mix(c, mix(vec3(.016, .034, .011), vec3(.056, .086, .022), mid * .45 + fine * .55), moss * .9);
   float bare = smoothstep(.2, .42, slope + (fine - .5) * .12 + smoothstep(34., 50., vP.y) * .12);
+  bare = max(bare, soft * smoothstep(.02, .1, slope + (mid - .5) * .1) * (1. - .75 * smoothstep(.25, .7, shadeOf)));
   bare *= 1. - farm;
   if (bare > .001) {
-    float tri = vn(vP.zy * vec2(.9, 1.5)) * tw.x + vn(vP.xz * .9) * tw.y + vn(vP.xy * vec2(.9, 1.5)) * tw.z;
-    float triF = vn(vP.zy * vec2(3.6, 6.)) * tw.x + fine * tw.y + vn(vP.xy * vec2(3.6, 6.)) * tw.z;
-    vec3 rock = mix(vec3(.085, .08, .078), vec3(.215, .195, .172), tri * .6 + triF * .4);
-    c = mix(c, rock * (.72 + .5 * vn(vec2(vP.y * 1.5 + big * 3., (vP.x + vP.z) * .06))), bare);
+    float triF = vn(vP.zy * vec2(3.2, .7)) * tw.x + fine * tw.y + vn(vP.xy * vec2(3.2, .7)) * tw.z;
+    vec3 rock = strata(vP.y, (big - .5) * .9 + (mid - .5) * .12);
+    // The far mountains have the same beds in a quieter tone.
+    rock = mix(mix(rock, vec3(.17, .145, .125), .55), rock, soft) * (.78 + .34 * triF);
+    rock = mix(rock, vec3(.05, .075, .02), smoothstep(.3, .8, shadeOf + mid * .4) * .8 * (1. - soft * .5));
+    c = mix(c, rock, bare);
   }
   c *= .82 + .36 * fine * near + .18 * (1. - near);
   ${terraced ? `// Banks are mown grass, darker at the foot; ridges are trodden earth.
@@ -175,12 +212,11 @@ void main(){
   c = mix(c, mix(vec3(.17, .135, .08), vec3(.12, .13, .05), smoothstep(.45, .7, mid)) * (.8 + .4 * fine), worked * (1. - paint.a) * (1. - m.g) * .85);` : ''}
   c = mix(c, vec3(.36, .29, .19) * (.8 + .4 * fine), m.r * .85);
   c = mix(c, vec3(.2, .17, .12), smoothstep(.02, .5, m.b));
-  float snow = smoothstep(38., 46., vP.y + big * 5.) * smoothstep(.5, .28, slope);
-  c = mix(c, vec3(.75, .8, .88), snow * .85);
   float ndl = max(dot(n, uSun), 0.), sh = ndl > 0. ? shade(vP, .0011) : 0.;
   vec3 l = uSunC * ndl * sh + uAmb * (.55 + .45 * n.y) * nt.a + uHor * .12 * nt.a;
   vec3 col = c * (l + lamp);
   ${terraced ? 'col = mix(col, crop, smoothstep(.3, .65, m.g));' : ''}
+  ${terraced ? '' : 'col = misty(col, vP, .42 * smoothstep(0., .9, m.g));'}
   o = vec4(fogged(col, vP), 1.);
 }`
 export const terrainFS = head + ground + terrainMain(false)
@@ -211,17 +247,19 @@ void main(){
   gl_Position = uVP * vec4(vP, 1.);
 }`
 
-export const objectFS = head + scene + shadow + hash + out0 + `
-uniform int uKind; uniform vec3 uLeafA, uLeafB, uLeafC, uBark; uniform float uTurned; in vec3 vP, vN, vK, vC;
+export const objectFS = head + scene + shadow + hash + wind + strata + mist + out0 + `
+uniform int uKind; uniform vec3 uLeafA, uLeafB, uLeafC, uBark; uniform float uTurned, uMossy; in vec3 vP, vN, vK, vC;
 void main(){
   vec3 n = normalize(vN), c, v = normalize(vP - uCam); float ao = 1.; vec3 glow = vec3(0.);
   if (uKind == 0) {
     vec3 a = mix(uLeafA, uLeafB, vK.y);
     a = mix(a, uLeafC, smoothstep(1. - uTurned, 1.02 - uTurned * .8, fract(vK.y * 7.31)));
-    a *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3 + vP.z * .4) * 4.5);
-    c = vK.x > 1.5 ? vec3(.62, .19, .02) : vK.x > .5 ? uBark : a; ao = .35 + .65 * smoothstep(0., 1.7, vK.z);
+    // Leaves darken toward the root of each spray, so the crown has depth.
+    a *= (1. - 1.7 * min(vK.x, .45)) * (.62 + .76 * vn(vec2(vP.x + vP.z, vP.y * 1.3 + vP.z * .4) * 3.1));
+    c = vK.x > 1.5 ? vec3(.62, .19, .02) : vK.x > .5 ? uBark * (.5 + .9 * vn(vec2((vP.x - vP.z) * 9., vP.y * 1.3))) : a; ao = .3 + .7 * smoothstep(0., 1.7, vK.z);
+    if (vK.x > .5 && vK.x < 1.5) c = mix(c, vec3(.045, .07, .018), uMossy * smoothstep(.9, 0., vK.z));
   } else {
-    if (dot(n, v) > .15) n = -n;
+    if (dot(n, v) > .3) n = -n;
     c = vC;
     if (vK.x > 2.5 && vK.x < 3.5) glow = vec3(1., .5, .17) * uLamp * uLamp * (uKind == 2 ? 9. : 4.5);
     if (vK.x > 7.5 && vK.x < 8.5) {
@@ -229,17 +267,22 @@ void main(){
       vec2 a = vec2(vP.x + vP.z * .7, vP.y * 1.4), e = vec2(.22, 0.);
       #define ROCK(q) (vn((q) * 1.2) + .4 * vn((q) * 3.1))
       float h0 = ROCK(a), hx = h0 - ROCK(a + e), hy = h0 - ROCK(a + e.yx);
-      n = normalize(n + vec3(hx, hy, hx * .7) * .6); c *= .72 + .42 * h0;
-      c = mix(c, vec3(.07, .085, .03), smoothstep(.6, .95, n.y) * .6 * smoothstep(40., 26., vP.y));
+      n = normalize(n + vec3(hx, hy, hx * .7) * .35); c = strata(vP.y, (vn(vP.xz * .11) - .5) * .9) * (.74 + .4 * h0);
+      c = mix(c, vec3(.05, .075, .02), smoothstep(.3, .9, n.y + h0 * .3) * .75 * smoothstep(15., 9., vP.y));
     }
-    if (vK.x > 18.5 && vK.x < 19.5) c *= .6 + .8 * vn(vec2(atan(vN.z, vN.x) * 7., vP.y * .7));
+    float mossy = 0., grain = vn(vec2(vP.x - vP.z, vP.y) * 2.3);
+    if (vK.x > 18.5 && vK.x < 19.5) { c *= .45 + .95 * vn(vec2(atan(vN.z, vN.x) * 6., vP.y * .6)); mossy = smoothstep(3.4, -.2, vK.z + grain * 1.6 - max(n.y, 0.) * 2.); }
+    if (vK.x > 3.5 && vK.x < 4.5) mossy = smoothstep(-.25, .5, n.y + (grain - .5) * .9);
+    if (vK.x > 25.5 && vK.x < 26.5) mossy = smoothstep(-.1, .6, n.y + (grain - .5) * .9) * .9;
+    if (vK.x > 24.5 && vK.x < 25.5) c *= .6 + .8 * grain;
+    if (mossy > 0.) c = mix(c, mix(vec3(.022, .042, .012), vec3(.066, .1, .024), vn(vec2(vP.x + vP.y, vP.z - vP.y) * 6.)), mossy * .92);
     if (vK.x > 20.5 && vK.x < 21.5) c *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 4.5);
   }
   float ndl = dot(n, uSun), sh = shade(vP + n * .08, .0014);
   float wrap = uKind == 0 ? max(ndl * .75 + .25, 0.) : max(ndl, 0.);
   float back = uKind == 0 ? pow(max(dot(v, uSun), 0.), 5.) * .5 : 0.;
   vec3 l = uSunC * (wrap + back) * sh + uAmb * (.6 + .4 * n.y) + uHor * .12;
-  o = vec4(fogged(c * l * ao + glow, vP), 1.);
+  o = vec4(fogged(misty(c * l * ao + glow, vP, uKind == 0 ? exp(-max(vK.z, 0.) * 1.1) * .5 : 0.), vP), 1.);
 }`
 
 export const depthFS = head + 'void main(){}'
@@ -301,7 +344,7 @@ void main(){
 
 export const cloudFS = head + scene + out0 + `
 in vec2 vU; uniform mat4 uInv; uniform sampler2D uDepth; uniform sampler3D uNoise;
-uniform sampler2D uDrape; uniform vec4 uSlab; uniform int uSteps; uniform float uFrame;
+uniform sampler2D uDrape; uniform vec4 uSlab; uniform int uSteps; uniform float uFrame, uVeil;
 const vec2 WIND = ${vec(WIND)};
 float dens(vec3 p, vec2 bend, bool cheap){
   float t = (p.y - uSlab.x) / (uSlab.y - uSlab.x); if (t < 0. || t > 1.) return 0.;
@@ -319,7 +362,9 @@ vec2 drape(vec3 p){
   if (uSlab.x > 24.) return vec2(0.);
   vec4 g = texture(uDrape, p.xz / uHalf * .5 + .5); vec3 h = g.rgb * 64. - p.y;
   float pile = smoothstep(-5., 7., h.g), lee = smoothstep(-4., 8., h.b) * (1. - pile);
-  return vec2(.13 * pile - .17 * lee, (g.a - .5) * 22.);
+  // At dawn the valley of the terraces is full of cloud.
+  float veil = uVeil * smoothstep(58., 40., length(p.xz - ${vec(FIELD)}));
+  return vec2(mix(.13 * pile - .17 * lee, .9, veil), (g.a - .5) * 22.);
 }
 void main(){
   float z = texture(uDepth, vU).r;
