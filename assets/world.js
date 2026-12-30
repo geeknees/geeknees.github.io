@@ -14,6 +14,9 @@ export const TERRACE = { at: [50, 6], half: 45 }
 export const SWELL = 4.5
 /** The rock that stands in front of the first scene. */
 export const ROCK = [23, 51]
+/** Whatever stays under this height, this near the terraces, and this far from the rock lies deep inside the dawn cloud. */
+export const BURIED = { below: 17, within: 52, clear: 12 }
+export const buried = (x, top, z) => top < BURIED.below && flat(x - FIELD[0], z - FIELD[1]) < BURIED.within && flat(x - ROCK[0], z - ROCK[1]) > BURIED.clear
 export const RICE = 0, PADDY = 1, POND = 2
 const STEP = 1
 

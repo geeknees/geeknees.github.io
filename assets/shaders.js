@@ -1,6 +1,6 @@
 // ABOUTME: GLSL sources for the landscape: terrain, objects, clouds, and the final grade.
 // ABOUTME: One wind function moves the trees, rice, water, and clouds together.
-import { WIND, MOUNTAIN, FIELD, LAKE_LEVEL, SWELL, ROCK } from './world.js'
+import { WIND, MOUNTAIN, FIELD, LAKE_LEVEL, SWELL, ROCK, BURIED } from './world.js'
 import { PALETTE } from './models.js'
 import { CASSIOPEIA, star } from './sky.js'
 
@@ -71,7 +71,9 @@ void main(){
 }`
 
 const ground = scene + shadow + hash + wind + mist + out0 + `
-uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
+uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; uniform float uVeil; in vec3 vP;
+// Ground deep inside the dawn cloud over the terraces: nobody sees it, so one color is enough. The same test as in world.js.
+bool buried(vec3 p){ return uVeil > .99 && p.y < ${f(BURIED.below)} && length(p.xz - ${vec(FIELD)}) < ${f(BURIED.within)} && length(p.xz - ${vec(ROCK)}) > ${f(BURIED.clear)}; }
 vec2 here(vec2 p){ float n = float(textureSize(uNormal, 0).x); return (((p - uArea.xy) / uArea.z * .5 + .5) * (n - 1.) + .5) / n; }
 vec3 ripple(vec2 w, float size){
   float e = .12, t = uTime;
@@ -140,6 +142,7 @@ vec3 terrace(vec3 p, vec3 v, vec4 plot, vec3 tint, vec3 light, float mid, float 
 const terrainMain = (terraced, mirrored) => `
 void main(){
   ${mirrored ? `if (vP.y < ${f(LAKE_LEVEL + 0.03)}) discard;` : ''}
+  ${mirrored ? '' : 'if (buried(vP)) { o = vec4(fogged(vec3(.05, .07, .03) * (uSunC * .2 + uAmb), vP), 1.); return; }'}
   vec2 uv = here(vP.xz);
   vec4 nt = texture(uNormal, uv), m = texture(uMask, uv);
   vec3 v = normalize(vP - uCam); float dist = length(vP - uCam);
@@ -340,11 +343,13 @@ vec3 drape(vec3 p){
   if (uSlab.x > 24.) return vec3(0.);
   vec4 g = texture(uDrape, p.xz / uHalf * .5 + .5); vec3 h = g.rgb * 64. - p.y;
   float pile = smoothstep(-5., 7., h.g), lee = smoothstep(-4., 8., h.b) * (1. - pile);
+  vec2 usual = vec2(.13 * pile - .17 * lee, (g.a - .5) * 22.);
+  if (uVeil <= 0.) return vec3(usual, 0.);
   // At dawn the valley of the terraces is full of cloud, which climbs the slope to cover the highest fields.
   float veil = uVeil * smoothstep(58., 40., length(p.xz - ${vec(FIELD)}));
   // It parts around the one rock in front.
   float part = uVeil * smoothstep(12., 4., length(p.xz - ${vec(ROCK)})); veil *= 1. - part;
-  return vec3(mix(.13 * pile - .17 * lee, .9, veil) - .34 * part, (g.a - .5) * 22., veil * smoothstep(8., 17., g.r * 64.) * ${f(SWELL)});
+  return vec3(mix(usual.x, .9, veil) - .34 * part, usual.y, veil * smoothstep(8., 17., g.r * 64.) * ${f(SWELL)});
 }
 void main(){
   float z = texture(uDepth, vU).r;

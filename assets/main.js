@@ -1,6 +1,6 @@
 // ABOUTME: Renders the landscape with WebGL2 and ties the camera, time of day, and labels to scrolling.
 import * as GLSL from './shaders.js'
-import { HALF, TERRACE, LAKE_LEVEL, SHORE, lattice, lanternShare, trailPoint, lanternLight } from './world.js'
+import { HALF, TERRACE, LAKE_LEVEL, SHORE, lattice, buried, lanternShare, trailPoint, lanternLight } from './world.js'
 import { sampleCamera, cameraPath, restingCamera, portraitOf, pullOf, lensScale } from './camera.js'
 import { MOON, poleHeight, skyMatrix } from './sky.js'
 import { models } from './models.js'
@@ -228,6 +228,8 @@ async function start() {
   const side = 2 * HALF / (grid - 1)
   const terrain = gridMesh(grid, (i, j) => inField(i * side - HALF, j * side - HALF, 0.8) && inField((i + 1) * side - HALF, (j + 1) * side - HALF, 0.8))
   const field = gridMesh(patchSize)
+  // Under the dawn cloud a coarser mesh is enough for them.
+  const veiledGrid = patchSize / (phone ? 2 : 3), veiledField = gridMesh(veiledGrid)
   // The mirror in the lake shows the whole land with half the detail.
   const mirrorGrid = grid / 2, mirrorLand = gridMesh(mirrorGrid)
   const blank = gl.createVertexArray()
@@ -311,9 +313,9 @@ async function start() {
   }
   const sides = (vp, [l, b, r, t] = [-1, -1, 1, 1]) => [[1, 0, -l], [-1, 0, r], [1, 1, -b], [-1, 1, t]].map(([s, row, edge]) => { const p = [0, 1, 2, 3].map((c) => edge * vp[c * 4 + 3] + s * vp[c * 4 + row]), l = Math.hypot(p[0], p[1], p[2]); return p.map((v) => v / l) })
   const outside = (planes, x, y, z) => planes.some((p) => p[0] * x + p[1] * y + p[2] * z + p[3] < -10)
-  function sortTrees(vp, eye, mirrored, frame) {
+  function sortTrees(vp, eye, mirrored, frame, veiled) {
     // The margin of the test covers small movements, so a resting camera reuses the last result.
-    const view = [...eye, vp[3] * 60, vp[7] * 60, vp[11] * 60, vp[0] * 60, mirrored ? 9 : 0]
+    const view = [...eye, vp[3] * 60, vp[7] * 60, vp[11] * 60, vp[0] * 60, mirrored ? 9 : 0, veiled ? 9 : 0]
     if (seenFrom?.every((v, i) => Math.abs(v - view[i]) < 1.5)) return
     seenFrom = view
     const planes = sides(vp), under = mirrored && sides(mirrored, frame)
@@ -323,7 +325,7 @@ async function start() {
         const x = data[i], y = data[i + 1] + 2.5, z = data[i + 2]
         // Every third tree is enough for the image of the far woods.
         if (under && (x - eye[0]) ** 2 + (z - eye[2]) ** 2 < (i % 24 ? 55 * 55 : Infinity) && !outside(under, x, y, z)) { for (let k = 0; k < 8; k++) below.data[c * 8 + k] = data[i + k]; c++ }
-        if (outside(planes, x, y, z)) continue
+        if (outside(planes, x, y, z) || (veiled && buried(x, y + 1.5 * data[i + 5], z))) continue
         const close = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2 < 58 * 58, into = close ? near.data : far.data, at = close ? a++ : b++
         for (let k = 0; k < 8; k++) into[at * 8 + k] = data[i + k]
       }
@@ -610,7 +612,8 @@ async function start() {
 
     move()
     const lake = lakeFrame(vp), mirrored = lake && mul(vp, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * LAKE_LEVEL, 0, 1])
-    sortTrees(vp, eye, mirrored, lake)
+    const veiled = U.uVeil > 0.99
+    sortTrees(vp, eye, mirrored, lake, veiled)
     if (!mirrored) { gl.bindFramebuffer(gl.FRAMEBUFFER, F.mirror.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) } else {
       const M = { ...U, uVP: mirrored, uCam: [eye[0], 2 * LAKE_LEVEL - eye[1], eye[2]], uFog: day.fog * 0.6, uLamp: day.lamp * 0.62, uMirror: undefined }
       gl.bindFramebuffer(gl.FRAMEBUFFER, F.mirrorDraw); gl.viewport(0, 0, F.mirror.w, F.mirror.h)
@@ -628,7 +631,7 @@ async function start() {
     // Things that hide the ground come first, so the costly ground is shaded only where it shows.
     for (const [kind, m, own] of [...O, ...groves.map((g) => [0, g.near, g.look]), ...groves.map((g) => [0, g.far, g.look])]) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     for (const { own, m } of movers) { use(P.object, { ...U, ...own, uKind: 3 }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
-    use(P.field, { ...U, ...fine }); grounded(field); use(P.terrain, U); grounded(terrain)
+    use(P.field, { ...U, ...fine, uGrid: veiled ? veiledGrid : fine.uGrid }); grounded(veiled ? veiledField : field); use(P.terrain, U); grounded(terrain)
     if (position < 3.6) { use(P.bird, U); gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 6 * 26) }
     gl.depthFunc(gl.LEQUAL); use(P.sky, U); quad(); gl.depthFunc(gl.LESS)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.resolve)
