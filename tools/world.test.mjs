@@ -114,14 +114,14 @@ test('every species grows somewhere', () => {
 })
 
 test('the camera never passes through a tree, a rock, or the crag, even between scenes', () => {
-  const { rocks, crag, sugi, chimneys } = world.sacred, { giants } = world.woods
+  const { rocks, crag, sugi } = world.sacred, { giants } = world.woods
   for (const aspect of [2.2, 1.6, 1.25, 1, 0.75, 0.46]) for (let i = 0; i <= 200; i++) {
     const eye = restingCamera(i / 50, aspect).eye
     eye[1] = Math.max(eye[1], world.groundAt(eye[0], eye[2]) + 3.2)
     // Drift and the pointer move the eye by up to 3.4.
     for (const t of trees) assert.ok(Math.hypot(t[0] - eye[0], t[2] - eye[2]) > 4.4 || t[1] + 3.4 * t[3] < eye[1] - 0.5, `tree at ${t} aspect ${aspect} p ${i / 50}`)
     for (const r of rocks) assert.ok(flat(r, eye) > 6 || r[1] + 3 < eye[1])
-    for (const o of [crag, sugi, ...chimneys]) assert.ok(flat(o, eye) > 8)
+    for (const o of [crag, sugi]) assert.ok(flat(o, eye) > 8)
     for (const g of giants) assert.ok(flat(g, eye) > 8.5 || g[1] + 7.5 * g[5] < eye[1] - 2, `old cedar at ${g} aspect ${aspect} p ${i / 50}`)
   }
 })
@@ -142,35 +142,23 @@ test('land animals stay on dry, open ground', () => {
 })
 
 test('the tengu, shrine, and great cedar are on the mountain and hide no lantern', () => {
-  const { crag, shrine, sugi, rocks, chimneys } = world.sacred
-  for (const o of [crag, shrine, sugi, ...rocks, ...chimneys]) assert.ok(Math.hypot(o[0] - MOUNTAIN[0], o[2] - MOUNTAIN[1]) < 45)
+  const { crag, shrine, sugi, rocks } = world.sacred
+  for (const o of [crag, shrine, sugi, ...rocks]) assert.ok(Math.hypot(o[0] - MOUNTAIN[0], o[2] - MOUNTAIN[1]) < 45)
   assert.ok(crag[1] > 17 && shrine[1] > 34)
   const eye = views[0]
-  for (const [x, y, z] of world.lanterns) for (const [o, r, tall] of [[crag, 1, 4.6], [shrine, 0.7, 1.6], [sugi, 0.7, 6.5], ...chimneys.map((c) => [c, c[4] * 0.3, c[5]]), ...world.woods.giants.map((g) => [g, 0.7 * g[4], 6 * g[5]])]) {
+  for (const [x, y, z] of world.lanterns) for (const [o, r, tall] of [[crag, 1, 4.6], [shrine, 0.7, 1.6], [sugi, 0.7, 6.5], ...world.woods.giants.map((g) => [g, 0.7 * g[4], 6 * g[5]])]) {
     const dx = eye[0] - x, dz = eye[2] - z, l = Math.hypot(dx, dz), t = ((o[0] - x) * dx + (o[2] - z) * dz) / l
     const side = Math.abs((o[0] - x) * dz - (o[2] - z) * dx) / l
     if (t > 0 && side < r) assert.ok(o[1] + tall < y + 0.6 + (eye[1] - y) * t / l)
   }
 })
 
-test('fairy chimneys stand on the diary mountain, clear of the trail, the crag, the shrine, and the great cedar', () => {
-  const { chimneys, crag, shrine, sugi } = world.sacred
-  assert.ok(chimneys.length >= 10 && chimneys.length <= 24)
-  for (const c of chimneys) {
-    const wide = c[4] * 0.4
-    for (const [x, z] of world.trailLine) assert.ok(Math.hypot(x - c[0], z - c[2]) > wide + 0.5, `${c}`)
-    for (const l of world.lanterns) assert.ok(flat(l, c) > wide + 0.4)
-    for (const o of [crag, shrine, sugi]) assert.ok(flat(o, c) > wide + 2)
-  }
-  assert.equal(new Set(chimneys.map((c) => c[7])).size, 3)
-})
-
 test('one wolf stands on the mountain, apart from the tengu, against the sky by day and by night', () => {
   const wolves = world.life.animals.filter((a) => a.kind === 'wolf')
   assert.equal(wolves.length, 1)
-  const [x, y, z] = wolves[0].from, { crag, sugi, rocks, chimneys } = world.sacred
+  const [x, y, z] = wolves[0].from, { crag, sugi, rocks } = world.sacred
   assert.ok(Math.hypot(x - MOUNTAIN[0], z - MOUNTAIN[1]) < 32 && y > 14)
-  assert.ok([crag, sugi].every((o) => flat(o, [x, y, z]) > 7) && [...rocks, ...chimneys].every((o) => flat(o, [x, y, z]) > 1.2))
+  assert.ok([crag, sugi].every((o) => flat(o, [x, y, z]) > 7) && rocks.every((o) => flat(o, [x, y, z]) > 1.2))
   assert.ok(trees.every((t) => flat(t, [x, y, z]) > 1.9))
   assert.deepEqual([0, 40].map((t) => pose(wolves[0], t)).map((p) => [p.x, p.z]), [[x, z], [x, z]])
   for (const eye of [views[0], views[4]]) for (let f = 0.3; f < 2; f += 0.01) {
@@ -212,9 +200,9 @@ test('the moon stands far from north and its reflection falls on open water', ()
 })
 
 test('meshes are whole triangles with finite values and known colors', () => {
-  const { trees: kinds, chimneys, animals, ...rest } = models()
+  const { trees: kinds, animals, ...rest } = models()
   assert.ok(kinds.near.length === SPECIES.length && kinds.far.length === SPECIES.length)
-  for (const m of [...kinds.near, ...kinds.far, ...chimneys, ...Object.values(rest), ...Object.values(animals).map((a) => a.mesh)]) {
+  for (const m of [...kinds.near, ...kinds.far, ...Object.values(rest), ...Object.values(animals).map((a) => a.mesh)]) {
     assert.equal(m.length % 21, 0)
     for (let i = 0; i < m.length; i++) { assert.ok(Number.isFinite(m[i])); if (i % 7 === 3) assert.ok(m[i] % 32 < PALETTE.length); if (i % 7 === 6) assert.ok(Math.abs(Math.hypot(m[i - 2], m[i - 1], m[i]) - 1) < 1e-3) }
   }

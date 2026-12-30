@@ -124,14 +124,6 @@ function lakeDistance(x, z) {
   return Math.max(d, ISLAND[2] + 0.5 * (noise(x * 0.9, z * 0.9) - 0.5) - Math.hypot(x - ISLAND[0], z - ISLAND[1]))
 }
 
-/** Smooth folds that rain has cut down the soft rock of the diary mountain: round ribs, narrow gullies. */
-function folds(x, z) {
-  const dx = x - MOUNTAIN[0], dz = z - MOUNTAIN[1], d = Math.hypot(dx, dz), a = Math.atan2(dz, dx) / 6.28318
-  const bend = 1.5 * noise(x * 0.06 + 50, z * 0.06) + 0.35 * noise(x * 0.25, z * 0.25 + 8)
-  const rib = (count) => { const v = a * count + bend * count / 24; return Math.pow(Math.sin(Math.PI * (v - Math.floor(v))), 0.8) - 0.7 }
-  return smooth(3, 11, d) * (1 - smooth(23, 37, d)) * (2.9 * mix(rib(11), rib(22), smooth(9, 18, d)) + 0.7 * rib(48) * smooth(14, 22, d))
-}
-
 function erode(h, n, drops, r) {
   for (let d = 0; d < drops; d++) {
     let x = r() * (n - 3) + 1, y = r() * (n - 3) + 1, dx = 0, dy = 0, speed = 1, water = 1, sediment = 0
@@ -239,27 +231,6 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   }
   erode(h, n, Math.round(n * n * 0.16), r)
 
-  // The diary trail zigzags up the south face, so every lantern faces the viewer.
-  const trailLine = []
-  for (let i = 0; i <= 500; i++) {
-    const t = i / 500
-    const a = Math.PI / 2 - 0.05 + 0.86 * (1 - 0.25 * t) * Math.sin(t * Math.PI * 6.5 + 0.4)
-    const d = mix(41, 2.5, Math.pow(t, 0.92))
-    trailLine.push([MOUNTAIN[0] + Math.cos(a) * d, MOUNTAIN[1] + Math.sin(a) * d])
-  }
-  for (const [x, z] of trailLine) splat(trail, x, z, 3)
-
-  // The diary mountain is soft, pale rock: its rubble is smoothed away and rain has folded its sides.
-  const soft = h.slice(), reach = Math.round(1.5 / cell)
-  for (let j = reach; j < n - reach; j++) for (let i = reach; i < n - reach; i++) {
-    const x = i * cell - HALF, z = j * cell - HALF, k = j * n + i, d = Math.hypot(x - MOUNTAIN[0], z - MOUNTAIN[1])
-    if (d > 38) continue
-    let sum = 0, count = 0
-    for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) { sum += soft[k + b * n + a]; count++ }
-    // The folds fade beside the trail, so no lantern sinks into a gully.
-    h[k] = mix(soft[k], sum / count, 0.75 * smooth(2, 5, d) * (1 - smooth(28, 38, d))) + folds(x, z) * mix(0.6, 1, smooth(0.6, 2.8, trail[k]))
-  }
-
   // Terraced fields follow the contours of the slope, so they are cut from height rather than drawn as shapes.
   const farmed = new Float32Array(n * n)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -296,6 +267,15 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
   }
 
+  // The diary trail zigzags up the south face, so every lantern faces the viewer.
+  const trailLine = []
+  for (let i = 0; i <= 500; i++) {
+    const t = i / 500
+    const a = Math.PI / 2 - 0.05 + 0.86 * (1 - 0.25 * t) * Math.sin(t * Math.PI * 6.5 + 0.4)
+    const d = mix(41, 2.5, Math.pow(t, 0.92))
+    trailLine.push([MOUNTAIN[0] + Math.cos(a) * d, MOUNTAIN[1] + Math.sin(a) * d])
+  }
+  for (const [x, z] of trailLine) splat(trail, x, z, 3)
   const lanterns = evenly(trailLine, postCount).map(([x, z]) => [x, heightAt(x, z), z])
 
   const houses = []
@@ -332,7 +312,7 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
   const sacred = sacredMountain(land)
   const woods = oldForest(land, sacred)
   const life = placeLife(land, sacred, woods)
-  const keepOpen = [sacred.sugi, sacred.shrine, sacred.crag, ...sacred.chimneys, ...woods.giants, ...woods.logs, ...life.animals.filter((a) => a.kind !== 'duck').map((a) => a.from)]
+  const keepOpen = [sacred.sugi, sacred.shrine, sacred.crag, ...woods.giants, ...woods.logs, ...life.animals.filter((a) => a.kind !== 'duck').map((a) => a.from)]
 
   const trees = [], hides = hider(land)
   const pick = rng(4242)
@@ -345,10 +325,10 @@ export function buildWorld({ size: n, patch: patchSize = 448, trees: treeCount, 
     const x = (r() * 2 - 1) * (HALF - 6), z = (r() * 2 - 1) * (HALF - 6)
     const k = cellOf(x, z)
     const y = heightAt(x, z), up = normal[k * 4 + 1] / 127.5 - 1, peak = Math.hypot(x - MOUNTAIN[0], z - MOUNTAIN[1])
-    // Old forest closes around the foot of the diary mountain and thins out on its bare rock.
-    const belt = smooth(23, 31, peak) * (1 - smooth(44, 62, peak))
-    const wood = fbm(x * 0.045 + 70, z * 0.045, 3) + 0.24 * belt - 0.3 * (1 - smooth(16, 27, peak))
-    if (farmed[k] > 0.04 || river[k] < 2.7 || trail[k] < 1.3 || up < 0.62 || y > 29 + wood * 8) continue
+    // Old forest closes around the foot of the diary mountain.
+    const belt = smooth(30, 38, peak) * (1 - smooth(44, 62, peak))
+    const wood = fbm(x * 0.045 + 70, z * 0.045, 3) + 0.24 * belt
+    if (farmed[k] > 0.04 || river[k] < 2.7 || trail[k] < 1.3 || up < 0.66 || y > 29 + wood * 8) continue
     const nearHouse = Math.min(...houses.map((o) => Math.hypot(o[0] - x, o[2] - z)))
     const shore = river[k] < 6.5 && y < 8
     if (wood < 0.36 + r() * 0.12 && !(nearHouse < 7 && pick() < 0.35) && !(shore && pick() < 0.12)) continue
@@ -556,8 +536,8 @@ function hider({ groundAt, lanterns, views }) {
   }
 }
 
-/** Rocks, fairy chimneys, a great cedar, a small shrine, and the crag where the tengu stands. */
-function sacredMountain({ groundAt, up, river, trail, lanterns, clear, views }) {
+/** Rocks, a great cedar, a small shrine, and the crag where the tengu stands. */
+function sacredMountain({ groundAt, up, trail, lanterns, clear, views }) {
   const r = rng(1013)
   const hides = hider({ groundAt, lanterns, views })
   // The nearest free place to a wished-for one.
@@ -571,40 +551,24 @@ function sacredMountain({ groundAt, up, river, trail, lanterns, clear, views }) 
   const sugi = find([-33, -17], 1.0, 7, (x, z) => up(x, z) > 0.8 && trail(x, z) > 1.9)
   const shrine = find([-41, -41.5], 0.9, 1.8, (x, z) => trail(x, z) > 1.2 && groundAt(x, z) > 34)
   const crag = find([-29.5, -38], 1.2, 4.6, (x, z) => trail(x, z) > 2 && groundAt(x, z) > 17)
-  const away = (x, z, gap) => [sugi, shrine, crag].every((o) => Math.hypot(o[0] - x, o[2] - z) > gap)
-  const inPath = (x, z, y) => clear.some((c) => Math.hypot(c[0] - x, c[2] - z) < 10 && y > c[1] - 6)
-
-  // Fairy chimneys: small groups at the foot and on the ribs. Pointed, capped, and a few with cave windows.
-  const chimneys = []
-  for (const [wx, wz, tall] of [[-25, -28, 5.4], [-64, -30, 5], [-51, -23.5, 4.2], [-17.5, -40, 4.8], [-72, -46, 4.6], [-37, -24, 3.6], [-30, -66, 4.6]]) {
-    for (let k = 0, tries = 0; k < 3 && tries < 160; tries++) {
-      const size = tall * (k ? 0.45 + r() * 0.35 : 1), wide = size * (0.72 + r() * 0.25), a = r() * 6.283, d = (k ? 1.3 : 0) + r() * (1 + tries * 0.05)
-      const x = wx + Math.cos(a) * d, z = wz + Math.sin(a) * d, y = groundAt(x, z), radius = wide * 0.34
-      if (trail(x, z) < radius + 0.9 || river(x, z) < 4 || !away(x, z, 3 + radius) || hides(x, z, radius, size) || inPath(x, z, y + size)) continue
-      if (chimneys.some((o) => Math.hypot(o[0] - x, o[2] - z) < (o[4] + wide) * 0.27)) continue
-      const low = Math.min(...[0, 1, 2, 3, 4, 5].map((q) => groundAt(x + Math.cos(q * 1.047) * radius, z + Math.sin(q * 1.047) * radius)))
-      chimneys.push([x, low - 0.15, z, r() * 6.283, wide, size + Math.min(1.5, y - low), wide, k ? (r() < 0.55 ? 0 : 1) : 1 + chimneys.length % 2])
-      k++
-    }
-  }
-
   const rocks = []
-  for (let tries = 0; rocks.length < 34 && tries < 5000; tries++) {
-    const a = r() * 6.283, d = 15 + r() * 22, x = MOUNTAIN[0] + Math.cos(a) * d, z = MOUNTAIN[1] + Math.sin(a) * d
-    const y = groundAt(x, z), s = 0.35 + Math.pow(r(), 2.4) * 0.8
+  for (let tries = 0; rocks.length < 74 && tries < 5000; tries++) {
+    const a = r() * 6.283, d = 5 + r() * 31, x = MOUNTAIN[0] + Math.cos(a) * d, z = MOUNTAIN[1] + Math.sin(a) * d
+    const y = groundAt(x, z), s = 0.5 + Math.pow(r(), 2.4) * 1.5
     if (y < 11 || trail(x, z) < s + 0.7 || hides(x, z, s, s * 1.5)) continue
-    if (!away(x, z, 2.2 + s) || inPath(x, z, y + 3) || chimneys.some((o) => Math.hypot(o[0] - x, o[2] - z) < s + o[4] * 0.4)) continue
+    if ([sugi, shrine, crag].some((o) => Math.hypot(o[0] - x, o[2] - z) < 2.2 + s)) continue
+    if (clear.some((c) => Math.hypot(c[0] - x, c[2] - z) < 9 && y + 3 > c[1] - 6)) continue
     const low = Math.min(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([p, q]) => groundAt(x + p * s * 0.7, z + q * s * 0.7)))
-    rocks.push([x, Math.min(y, low + s * 0.3) - s * 0.3, z, r() * 6.283, s * (0.8 + r() * 0.6), s * (0.5 + r() * 0.5), s * (0.8 + r() * 0.5), r()])
+    rocks.push([x, Math.min(y, low + s * 0.3) - s * 0.3, z, r() * 6.283, s * (0.8 + r() * 0.5), s * (0.8 + r() * 0.9), s * (0.8 + r() * 0.5), r()])
   }
-  return { sugi, shrine, crag, chimneys, rocks }
+  return { sugi, shrine, crag, rocks }
 }
 
 /** A few very old cedars near the cameras, with mossy boulders and fallen trunks around their roots. */
-function oldForest({ groundAt, up, river, trail, farmed, houses, lanterns, clear, views }, { sugi, crag, shrine, chimneys }) {
+function oldForest({ groundAt, up, river, trail, farmed, houses, lanterns, clear, views }, { sugi, crag, shrine }) {
   const r = rng(660), hides = hider({ groundAt, lanterns, views }), giants = [], boulders = [], logs = []
   const dry = (x, z, gap) => river(x, z) > 2.6 + gap && trail(x, z) > 1 + gap && farmed(x, z) < 0.04 && !houses.some((o) => Math.hypot(o[0] - x, o[2] - z) < 2.4 + gap)
-    && [sugi, crag, shrine, ...chimneys].every((o) => Math.hypot(o[0] - x, o[2] - z) > 1.6 + gap)
+    && [sugi, crag, shrine].every((o) => Math.hypot(o[0] - x, o[2] - z) > 1.6 + gap)
   const open = (x, z, tall) => !hides(x, z, 1.5, tall) && !clear.some((c) => Math.hypot(c[0] - x, c[2] - z) < 12.5 && groundAt(x, z) + tall > c[1] - 7)
   for (const [wx, wz] of [[-61, -17], [-55, -14], [-28, -15], [-21, -21], [-68, -22], [-14, -30], [-42, 82], [-38, 90], [9, 88], [15, 91], [5, 42], [-33, 44], [90, 38], [-2, 28]]) {
     for (let tries = 0; tries < 90; tries++) {
@@ -637,7 +601,7 @@ function oldForest({ groundAt, up, river, trail, farmed, houses, lanterns, clear
 }
 
 /** A ledge for the wolf on the right-hand ridge, with only sky behind it in the diary scene and in the night scene. */
-function wolfLedge(land, { sugi, crag, shrine, chimneys, rocks }, trees) {
+function wolfLedge(land, { sugi, crag, shrine, rocks }, trees) {
   const { groundAt, trail, views } = land, hides = hider(land), wish = [-26, -48], eyes = [views[0], views[4]].filter(Boolean)
   const onSkyline = (eye, x, y, z) => {
     for (let f = 0.3; f < 2.4; f += 0.012) {
@@ -654,7 +618,7 @@ function wolfLedge(land, { sugi, crag, shrine, chimneys, rocks }, trees) {
     return along > -14 && along < 14 && Math.abs((t[0] - x) * dz - (t[2] - z) * dx) / l < 1.4
   }
   const ok = (x, z) => trail(x, z) > 2.5 && groundAt(x, z) > 14 && !hides(x, z, 0.9, 1.4)
-    && [sugi, crag, shrine].every((o) => Math.hypot(o[0] - x, o[2] - z) > 7) && [...rocks, ...chimneys].every((o) => Math.hypot(o[0] - x, o[2] - z) > 1.2 + o[4])
+    && [sugi, crag, shrine].every((o) => Math.hypot(o[0] - x, o[2] - z) > 7) && rocks.every((o) => Math.hypot(o[0] - x, o[2] - z) > 1.2 + o[4])
     && eyes.every((eye) => onSkyline(eye, x, groundAt(x, z) + 0.65, z))
     && !trees.some((t) => Math.hypot(t[0] - x, t[2] - z) < 2 || eyes.some((eye) => overlaps(eye, x, z, t)))
   for (let d = 0; d < 14; d += 0.4) for (let a = 0; a < 24; a++) {
@@ -669,7 +633,7 @@ function placeLife({ groundAt, up, river, trail, farmed, houses, clear, fields }
   const n = fields.n, { at: [cx, cz], half } = TERRACE, cell = 2 * half / (n - 1)
   const free = (x, z) => river(x, z) > 2.7 && up(x, z) > 0.86 && farmed(x, z) < 0.05
     && !houses.some((o) => Math.hypot(o[0] - x, o[2] - z) < 2.2) && !clear.some((c) => Math.hypot(c[0] - x, c[2] - z) < 5)
-    && [sacred.sugi, ...sacred.chimneys, ...woods.giants, ...woods.logs].every((o) => Math.hypot(o[0] - x, o[2] - z) > 2.2)
+    && [sacred.sugi, ...woods.giants, ...woods.logs].every((o) => Math.hypot(o[0] - x, o[2] - z) > 2.2)
   const near = (wish, ok) => {
     for (let d = 0; d < 14; d += 0.2) for (let a = 0; a < 20; a++) {
       const x = wish[0] + Math.cos(a / 20 * 6.283) * d, z = wish[1] + Math.sin(a / 20 * 6.283) * d

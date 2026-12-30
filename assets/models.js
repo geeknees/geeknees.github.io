@@ -10,13 +10,13 @@ const TAU = Math.PI * 2
 export const TAG = {
   wall: 0, roof: 1, stone: 2, lit: 3, mossy: 4, wood: 5, rope: 6, paper: 7, rock: 8, white: 9, black: 10,
   fox: 11, deer: 12, tanuki: 13, red: 14, robe: 15, rabbit: 16, green: 17, copper: 18, bark: 19, beak: 20, foliage: 21, wolf: 22, wolfDark: 23, wolfPale: 24,
-  cap: 25, log: 26, dead: 27, dusk: 28
+  log: 25, dead: 26, dusk: 27
 }
 export const PALETTE = [
   [0.42, 0.38, 0.31], [0.085, 0.08, 0.085], [0.3, 0.28, 0.25], [0.5, 0.4, 0.25], [0.12, 0.115, 0.1], [0.17, 0.105, 0.06], [0.5, 0.39, 0.19], [0.78, 0.76, 0.7],
   [0.185, 0.17, 0.152], [0.74, 0.74, 0.72], [0.03, 0.03, 0.035], [0.44, 0.17, 0.045], [0.27, 0.145, 0.065], [0.15, 0.115, 0.08], [0.46, 0.06, 0.035], [0.52, 0.46, 0.33],
   [0.33, 0.25, 0.17], [0.03, 0.12, 0.07], [0.12, 0.2, 0.16], [0.15, 0.085, 0.052], [0.5, 0.34, 0.08], [0.035, 0.07, 0.03],
-  [0.2, 0.165, 0.12], [0.085, 0.072, 0.058], [0.34, 0.29, 0.22], [0.2, 0.15, 0.115], [0.1, 0.065, 0.04], [0.32, 0.29, 0.25], [0.014, 0.03, 0.014]
+  [0.2, 0.165, 0.12], [0.085, 0.072, 0.058], [0.34, 0.29, 0.22], [0.1, 0.065, 0.04], [0.32, 0.29, 0.25], [0.014, 0.03, 0.014]
 ]
 export const HEAD = 32, LEG_A = 64, LEG_B = 96, WING = 128
 
@@ -210,30 +210,6 @@ function giant() {
   return o
 }
 
-/** Fairy chimneys of soft rock, one unit tall: a pointed cone, a column under a dark cap, and a wide cone with cave windows. */
-function chimneys() {
-  const column = (o, profile, seed, seg = 14) => {
-    const rows = 12, at = (j, i) => {
-      const f = j / rows, a = i / seg * TAU, k = Math.min(profile.length - 2, Math.floor(f * (profile.length - 1))), g = f * (profile.length - 1) - k, e = g * g * (3 - 2 * g)
-      const w = (profile[k] + (profile[k + 1] - profile[k]) * e) * (1 + 0.09 * Math.sin(a * 5 + seed) + 0.05 * Math.sin(a * 9 + seed * 3 + f * 2) + 0.03 * Math.sin(f * 21))
-      return [Math.cos(a) * w + 0.03 * Math.sin(f * 4 + seed), f * 1.12 - 0.12, Math.sin(a) * w + 0.03 * Math.cos(f * 3 + seed)]
-    }
-    skin(o, at, rows, seg, TAG.rock)
-    return at
-  }
-  const pointed = [], capped = [], cave = []
-  column(pointed, [0.38, 0.33, 0.27, 0.2, 0.12, 0.015], 1)
-  column(capped, [0.36, 0.3, 0.23, 0.18, 0.14, 0.1], 4); boulder(capped, [0.02, 0.985, 0], [0.19, 0.075, 0.17], 2, TAG.cap, 10, 6)
-  const wall = column(cave, [0.42, 0.38, 0.33, 0.27, 0.17, 0.02], 7, 16)
-  // Small arched openings, set just outside the wall.
-  for (const [j, i, w, h] of [[4, 3, 0.05, 0.11], [4, 5, 0.035, 0.08], [6, 4, 0.036, 0.085], [3, 13, 0.045, 0.1]]) {
-    const p = wall(j, i), l = Math.hypot(p[0], p[2]), n = [p[0] / l, 0, p[2] / l], back = (wall(j, i)[0] - wall(j + 1, i)[0]) * n[0] + (wall(j, i)[2] - wall(j + 1, i)[2]) * n[2]
-    const arch = [[-1, 0], [1, 0], [1, 0.6], [0.6, 0.9], [0, 1], [-0.6, 0.9], [-1, 0.6]].map(([u, v]) => { const d = 0.022 - back * v * h / 0.0933; return [p[0] - n[2] * u * w + n[0] * d, p[1] + v * h, p[2] + n[0] * u * w + n[2] * d] })
-    for (let k = 1; k < arch.length - 1; k++) tri(cave, arch[0], arch[k + 1], arch[k], TAG.black, n)
-  }
-  return [pointed, capped, cave]
-}
-
 /** Things on the forest floor. */
 function floor() {
   const stone = [], log = []
@@ -271,19 +247,24 @@ function sacred() {
   for (const s of [-1, 1]) limb(shrine, [s * 0.4, 1.2, 0.06], [s * 0.44, 1.46, -0.16], 0.02, 0.02, TAG.wood, 4)
   limb(shrine, [-0.5, 1.28, -0.04], [0.5, 1.28, -0.04], 0.04, 0.04, TAG.wood, 5)
 
-  const rock = []
-  boulder(rock, [0, 0.1, 0], [0.95, 0.95, 0.9], 1, TAG.rock, 12, 8)
-  // The crag: a cluster of rounded towers of the same soft rock, with a flat top at y = 3 for the tengu.
-  const crag = []
-  const tower = (x, z, rings, seed) => {
-    const last = rings.length - 1
-    skin(crag, (j, i) => {
-      const k = Math.min(j, last), a = i / 14 * TAU, [y, w, lean] = rings[k], u = j > last ? 0 : w * (1 + 0.1 * Math.sin(a * 4 + seed + k * 0.3) + 0.05 * Math.sin(a * 7 + seed * 2))
-      return [x + lean + Math.cos(a) * u, y, z + Math.sin(a) * u]
-    }, last + 1, 14, TAG.rock)
+  // Bare rock: flat faces, narrower toward the top.
+  const stone = (seed, tall) => {
+    const o = [], p = ICO.map((d, i) => { const k = 0.82 + 0.36 * Math.abs(Math.sin(i * 12.9 + seed * 4.1)); return [d[0] * k * (1 - d[1] * 0.18), Math.max(-0.6, d[1] * k) * tall, d[2] * k * (1 - d[1] * 0.18)] })
+    for (const [a, b, c] of FACES) tri(o, p[a], p[b], p[c], TAG.rock)
+    return o
   }
-  tower(0, 0, [[-2.4, 1.9, 0], [-0.6, 1.7, 0], [0.5, 1.42, 0.03], [1.3, 1.1, 0.1], [2.1, 0.84, 0.18], [2.7, 0.72, 0.21], [2.95, 0.6, 0.22], [3, 0.45, 0.22]], 1)
-  tower(-1.05, 0.55, [[-2.4, 1.2, 0], [-0.4, 0.98, 0], [0.5, 0.7, 0.03], [1.15, 0.4, 0.05], [1.4, 0.15, 0.06]], 7); tower(1.0, -0.5, [[-2.4, 1.2, 0], [0.2, 0.95, 0], [1.1, 0.7, 0], [1.75, 0.38, 0], [2.05, 0.14, 0]], 13)
+  const rock = stone(1, 1)
+  // The crag: uneven, stepped ledges that narrow to a flat top at y = 3.
+  const crag = []
+  const jag = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return v - Math.floor(v) }
+  const tower = (x, z, rings, seed) => {
+    const S = 8, at = (j, i) => { const k = i % S, [y, r, lean] = rings[j], a = (k + 0.5 * jag(j + seed, k)) / S * TAU, u = r * (0.72 + 0.5 * jag(j * 3 + seed, k + 20)), rise = j === rings.length - 1 ? 0 : (jag(j + seed, k + 40) - 0.5) * 0.45; return [x + lean + Math.cos(a) * u, y + rise, z + Math.sin(a) * u] }
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < S; i++) quad(crag, at(j, i + 1), at(j, i), at(j + 1, i), at(j + 1, i + 1), TAG.rock)
+    const [y, , lean] = rings[rings.length - 1]
+    for (let i = 0; i < S; i++) tri(crag, at(rings.length - 1, i + 1), at(rings.length - 1, i), [x + lean, y + 0.02, z], TAG.rock)
+  }
+  tower(0, 0, [[-2.4, 1.9, 0], [0, 1.6, 0], [0.9, 1.3, 0.05], [1.5, 0.95, 0.1], [2.3, 0.85, 0.2], [3, 0.55, 0.22]], 1)
+  tower(-1.0, 0.5, [[-2.4, 1.2, 0], [0.2, 0.95, 0], [1.1, 0.4, 0.05]], 7); tower(1.0, -0.5, [[-2.4, 1.2, 0], [0.7, 0.9, 0], [1.9, 0.35, 0]], 13)
 
   // Tengu: a mountain ascetic's robe, folded wings, a long nose, and a feather fan. Faces +z.
   const tengu = []
@@ -373,5 +354,5 @@ function animals() {
 
 export function models() {
   const { tengu, ...stage } = sacred()
-  return { trees: trees(), giant: giant(), chimneys: chimneys(), ...floor(), ...buildings(), ...stage, animals: { ...animals(), tengu: { mesh: tengu, pivot: [0.88, 0, 0.3] } } }
+  return { trees: trees(), giant: giant(), ...floor(), ...buildings(), ...stage, animals: { ...animals(), tengu: { mesh: tengu, pivot: [0.88, 0, 0.3] } } }
 }

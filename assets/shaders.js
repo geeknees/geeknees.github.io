@@ -49,15 +49,6 @@ const wind = `
 const vec2 WIND = ${vec(WIND)};
 float gust(vec2 p){ vec2 q = p - WIND * uTime * 3.2; return smoothstep(.22, .82, .68 * vn(q * vec2(.05, .038)) + .32 * vn(q * .13 + 7.)); }
 `
-// Soft volcanic rock in level beds: cream, rose, and ochre.
-const strata = `
-vec3 strata(float y, float bend){
-  float h = y * .55 + bend, a = vn(vec2(h, 3.5)), b = vn(vec2(h * 2.9, 9.5));
-  vec3 c = mix(vec3(.35, .29, .222), vec3(.32, .2, .16), smoothstep(.34, .72, a));
-  c = mix(c, vec3(.31, .215, .115), smoothstep(.62, .86, b) * .6);
-  return mix(c, vec3(.45, .4, .33), smoothstep(.34, .14, b) * .75);
-}
-`
 // Thin mist that gathers low among the trees and drifts with the wind.
 const mist = `
 uniform float uMist;
@@ -79,7 +70,7 @@ void main(){
   gl_Position = uVP * vec4(vP, 1.);
 }`
 
-const ground = scene + shadow + hash + wind + strata + mist + out0 + `
+const ground = scene + shadow + hash + wind + mist + out0 + `
 uniform sampler2D uNormal, uMask, uMirror, uPaint, uPlot; uniform vec3 uArea; in vec3 vP;
 vec2 here(vec2 p){ float n = float(textureSize(uNormal, 0).x); return (((p - uArea.xy) / uArea.z * .5 + .5) * (n - 1.) + .5) / n; }
 vec3 ripple(vec2 w, float size){
@@ -172,24 +163,22 @@ void main(){
   vec3 bump = vec3(b0 - vn(q + vec2(e, 0.)) - .5 * vn((q + vec2(e, 0.)) * 2.3), 0., b0 - vn(q + vec2(0., e)) - .5 * vn((q + vec2(0., e)) * 2.3));
   n = normalize(n + bump * (.35 + slope * .5) * near * (1. - farm));
   }
-  vec3 grass = mix(vec3(.036, .066, .02), vec3(.098, .122, .036), big * .7 + mid * .3);
+  // The diary mountain is open and sunny: lighter grass, and less moss.
+  float open = smoothstep(46., 30., length(vP.xz - ${vec(MOUNTAIN)}) + 9. * (big - .5));
+  vec3 grass = mix(mix(vec3(.036, .066, .02), vec3(.098, .122, .036), big * .7 + mid * .3), mix(vec3(.05, .075, .024), vec3(.135, .14, .048), big * .7 + mid * .3), open);
   grass *= .9 + .24 * breeze;
-  // soft marks the diary mountain: bare pale rock with some dry grass on its gentle parts.
-  float soft = smoothstep(35., 23., length(vP.xz - ${vec(MOUNTAIN)}) + 9. * (big - .5));
-  vec3 c = mix(grass, mix(vec3(.15, .125, .06), vec3(.10, .10, .045), mid), smoothstep(20., 34., vP.y + mid * 6.));
+  vec3 heath = mix(vec3(.17, .125, .055), vec3(.10, .10, .045), mid);
+  vec3 c = mix(grass, heath, smoothstep(20., 34., vP.y + mid * 6.));
   // Moss lies over everything under the trees.
   float shadeOf = ${terraced ? '0.' : 'm.g'}, moss = smoothstep(.12, .6, shadeOf + (mid - .5) * .35);
-  c = mix(c, mix(vec3(.016, .034, .011), vec3(.056, .086, .022), mid * .45 + fine * .55), moss * .9);
+  c = mix(c, mix(vec3(.016, .034, .011), vec3(.056, .086, .022), mid * .45 + fine * .55), moss * (.9 - .5 * open));
   float bare = smoothstep(.2, .42, slope + (fine - .5) * .12 + smoothstep(34., 50., vP.y) * .12);
-  bare = max(bare, soft * smoothstep(.02, .1, slope + (mid - .5) * .1) * (1. - .75 * smoothstep(.25, .7, shadeOf)));
   bare *= 1. - farm;
   if (bare > .001) {
-    float triF = vn(vP.zy * vec2(3.2, .7)) * tw.x + fine * tw.y + vn(vP.xy * vec2(3.2, .7)) * tw.z;
-    vec3 rock = strata(vP.y, (big - .5) * .9 + (mid - .5) * .12);
-    // The far mountains have the same beds in a quieter tone.
-    rock = mix(mix(rock, vec3(.17, .145, .125), .55), rock, soft) * (.78 + .34 * triF);
-    rock = mix(rock, vec3(.05, .075, .02), smoothstep(.3, .8, shadeOf + mid * .4) * .8 * (1. - soft * .5));
-    c = mix(c, rock, bare);
+    float tri = vn(vP.zy * vec2(.9, 1.5)) * tw.x + vn(vP.xz * .9) * tw.y + vn(vP.xy * vec2(.9, 1.5)) * tw.z;
+    float triF = vn(vP.zy * vec2(3.6, 6.)) * tw.x + fine * tw.y + vn(vP.xy * vec2(3.6, 6.)) * tw.z;
+    vec3 rock = mix(vec3(.085, .08, .078), vec3(.215, .195, .172), tri * .6 + triF * .4);
+    c = mix(c, rock * (.72 + .5 * vn(vec2(vP.y * 1.5 + big * 3., (vP.x + vP.z) * .06))), bare);
   }
   c *= .82 + .36 * fine * near + .18 * (1. - near);
   ${terraced ? `// Banks are mown grass, darker at the foot; ridges are trodden earth.
@@ -198,6 +187,8 @@ void main(){
   c = mix(c, mix(vec3(.17, .135, .08), vec3(.12, .13, .05), smoothstep(.45, .7, mid)) * (.8 + .4 * fine), worked * (1. - paint.a) * (1. - m.g) * .85);` : ''}
   c = mix(c, vec3(.36, .29, .19) * (.8 + .4 * fine), m.r * .85);
   c = mix(c, ${mirrored ? 'vec3(.07, .075, .045)' : 'vec3(.2, .17, .12)'}, smoothstep(.02, .5, m.b));
+  float snow = smoothstep(38., 46., vP.y + big * 5.) * smoothstep(.5, .28, slope);
+  c = mix(c, vec3(.75, .8, .88), snow * .85);
   float ndl = max(dot(n, uSun), 0.), sh = ndl > 0. ? shade(vP, .0011) : 0.;
   vec3 l = uSunC * ndl * sh + uAmb * (.55 + .45 * n.y) * nt.a + uHor * .12 * nt.a;
   vec3 col = c * (l + lamp);
@@ -235,7 +226,7 @@ void main(){
   gl_Position = uVP * vec4(vP, 1.);
 }`
 
-export const objectFS = head + scene + shadow + hash + wind + strata + mist + out0 + `
+export const objectFS = head + scene + shadow + hash + wind + mist + out0 + `
 uniform int uKind; uniform vec3 uLeafA, uLeafB, uLeafC, uBark; uniform float uTurned, uMossy; in vec3 vP, vN, vK, vC;
 void main(){
   vec3 n = normalize(vN), c, v = normalize(vP - uCam); float ao = 1.; vec3 glow = vec3(0.);
@@ -255,14 +246,13 @@ void main(){
       vec2 a = vec2(vP.x + vP.z * .7, vP.y * 1.4), e = vec2(.22, 0.);
       #define ROCK(q) (vn((q) * 1.2) + .4 * vn((q) * 3.1))
       float h0 = ROCK(a), hx = h0 - ROCK(a + e), hy = h0 - ROCK(a + e.yx);
-      n = normalize(n + vec3(hx, hy, hx * .7) * .35); c = strata(vP.y, (vn(vP.xz * .11) - .5) * .9) * (.74 + .4 * h0);
-      c = mix(c, vec3(.05, .075, .02), smoothstep(.3, .9, n.y + h0 * .3) * .75 * smoothstep(15., 9., vP.y));
+      n = normalize(n + vec3(hx, hy, hx * .7) * .6); c *= .72 + .42 * h0;
+      c = mix(c, vec3(.07, .085, .03), smoothstep(.6, .95, n.y) * .6 * smoothstep(40., 26., vP.y));
     }
     float mossy = 0., grain = vn(vec2(vP.x - vP.z, vP.y) * 2.3);
     if (vK.x > 18.5 && vK.x < 19.5) { c *= .45 + .95 * vn(vec2(atan(vN.z, vN.x) * 6., vP.y * .6)); mossy = smoothstep(3.4, -.2, vK.z + grain * 1.6 - max(n.y, 0.) * 2.); }
     if (vK.x > 3.5 && vK.x < 4.5) mossy = smoothstep(-.25, .5, n.y + (grain - .5) * .9);
-    if (vK.x > 25.5 && vK.x < 26.5) mossy = smoothstep(-.1, .6, n.y + (grain - .5) * .9) * .9;
-    if (vK.x > 24.5 && vK.x < 25.5) c *= .6 + .8 * grain;
+    if (vK.x > 24.5 && vK.x < 25.5) mossy = smoothstep(-.1, .6, n.y + (grain - .5) * .9) * .9;
     if (mossy > 0.) c = mix(c, mix(vec3(.022, .042, .012), vec3(.066, .1, .024), vn(vec2(vP.x + vP.y, vP.z - vP.y) * 6.)), mossy * .92);
     if (vK.x > 20.5 && vK.x < 21.5) c *= .74 + .5 * vn(vec2(vP.x + vP.z, vP.y * 1.3) * 4.5);
   }

@@ -304,7 +304,6 @@ async function start() {
     // The great cedar of the mountain is the largest of the old ones.
     [1, instanced(shape.giant, [...one(sacred.sugi, 0.4, 1.12), ...woods.giants.flat()])],
     [1, instanced(shape.boulder, woods.boulders.flat())], [1, instanced(shape.log, woods.logs.flat())],
-    ...shape.chimneys.map((mesh, i) => [1, instanced(mesh, sacred.chimneys.filter((c) => c[7] === i).flat())]),
     [1, instanced(shape.crag, one(sacred.crag, 0.3))],
     // The same rock, flattened into the wolf's ledge.
     [1, instanced(shape.crag, [sacred.ledge[0] - 0.2, sacred.ledge[1] - 0.9, sacred.ledge[2], 0, 0.9, 0.3, 0.75, 0])]
