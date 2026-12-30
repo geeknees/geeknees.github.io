@@ -5,17 +5,29 @@ Entry page for <https://geeknees.com/>. Static files, published with GitHub Page
 The page is a WebGL2 landscape that moves from dawn to night as you scroll. Each place stands for one site:
 
 - The lanterns on the mountain trail are the posts of [Web日記](https://nikki.geeknees.com/), one lantern per post, oldest at the bottom.
-- The colors of the terraced fields are the subjects of まなびコモンズ.
+- The colors of the terraced fields are the subjects of まなびコモンズ. Each of the nine subjects has its own fields.
 - The three rivers are the three fields of study in experimental commons.
+
+## The landscape
+
+- **Terraces.** Long, curved plots follow the contours of the slope, after the terraces of Yamakoshi in Nagaoka, Niigata. Rice, flooded fields, and koi ponds are mixed. Ponds and flooded fields mirror the sky, so the subject color also grows along their shores.
+- **Mountain.** The diary mountain is where a tengu lives. It has bare rock, a great cedar with a sacred rope, a small gate on the trail, a shrine near the top, and one small figure on a crag. None of them hides a lantern.
+- **Trees.** Six kinds grow where they would: cedar in planted blocks, beech and oak on the slopes, red pine on ridges, persimmon near houses, willow by water, and conifers in between.
+- **Animals.** Herons, a fox, tanuki, deer, rabbits, and ducks rest, look around, and walk a little. One wooden boat drifts on the lake.
+- **Wind.** One direction and one field of slow gusts (`WIND` in `assets/world.js`, `gust` in `assets/shaders.js`) move the trees, rice, grass, water, and clouds.
+- **Night sky.** North is 27.8 degrees to the left of the -z axis (`NORTH` in `assets/sky.js`), which makes the dawn sun rise almost due east. The pole star belongs at 37 degrees, the latitude of Niigata and Kanto. The last scene cannot show that height, so the star stands at the nearest height that fits the screen. The other stars, Cassiopeia among them, turn around it very slowly. The moon stands about 51 degrees east of north, low over the ridge, and the lake reflects it from the same direction.
 
 ## Files
 
 - `assets/world.js` generates the terrain and places objects. `assets/worker.js` runs it off the main thread.
-- `assets/shaders.js` holds the GLSL, and `assets/main.js` handles rendering, the camera, and labels.
+- `assets/models.js` builds the meshes, and `assets/life.js` moves the animals and the boat.
+- `assets/camera.js` holds the camera path, and `assets/sky.js` the pole, the stars, and the moon.
+- `assets/shaders.js` holds the GLSL, and `assets/main.js` handles rendering and labels.
 - `assets/posts-*.json` are the saved post lists, one per language. The page adds newer posts from the diary's `llms.txt` when it can.
 - `assets/score.js` composes the music in the browser, and `assets/sound.js` is its switch. Music is off by default.
 - `assets/analytics.js` loads Google Analytics on geeknees.com only. `privacy/index.html` explains what it collects.
 - `tools/pages.mjs` writes the English (`/`), Japanese (`/ja/`), and Chinese (`/zh/`) pages and `sitemap.xml`. Edit text there, then run `node tools/pages.mjs`.
+- `tools/world.test.mjs` checks the generated landscape. Run `node --test tools/world.test.mjs`.
 - `assets/fonts/` holds subsets with only the characters in use: Gloock, Kaisei Tokumin, Noto Serif SC, Instrument Sans, and Zen Kaku Gothic New, all under the SIL Open Font License (`assets/fonts/OFL-*.txt`). New characters fall back to system fonts until the subsets are rebuilt.
 
 Without WebGL2 the page shows the same text and links on a plain background. With reduced motion turned on, the scene stays still.

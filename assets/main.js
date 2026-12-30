@@ -1,6 +1,10 @@
 // ABOUTME: Renders the landscape with WebGL2 and ties the camera, time of day, and labels to scrolling.
 import * as GLSL from './shaders.js'
-import { HALF } from './world.js'
+import { HALF, TERRACE } from './world.js'
+import { sampleCamera, cameraPath, restingCamera, portraitOf, pullOf, lensScale } from './camera.js'
+import { MOON, poleHeight, skyMatrix } from './sky.js'
+import { models } from './models.js'
+import { pose, boatPose } from './life.js'
 
 const LANG = document.documentElement.lang.slice(0, 2)
 const DIARY = 'https://nikki.geeknees.com'
@@ -61,27 +65,19 @@ function invert(m) {
 }
 
 // ---- the day ----
-// Camera and light at each chapter. `p` is the chapter position along the page.
-const CAMERA = [
-  { p: 0, eye: [40, 37, 108], at: [-26, 23, -28] },
-  { p: 1, eye: [-24, 29, 24], at: [-43, 25, -40] },
-  { p: 1.5, eye: [12, 42, 42], at: [4, 14, -20] },
-  { p: 2, eye: [68, 35, 56], at: [48, 6, 4] },
-  { p: 2.5, eye: [56, 33, 88], at: [8, 4, 44] },
-  { p: 3, eye: [18, 46, 128], at: [-13, 0, 60] },
-  { p: 4, eye: [2, 7.5, 104], at: [-31, 27, -30] }
-]
+// Light at each chapter. `p` is the chapter position along the page.
 const DAY = [
   { p: 0, time: 5.4, sun: [0.8, 0.13, -0.5], sunC: [3.9, 1.75, 0.8], top: [0.075, 0.13, 0.29], hor: [0.62, 0.36, 0.3], amb: [0.13, 0.16, 0.27], fog: 0.0042, stars: 0.12, lamp: 0.75, slab: [6, 21, 0.76, 1], exp: 1.05 },
   { p: 1, time: 7.6, sun: [0.72, 0.42, 0.42], sunC: [2.9, 2.2, 1.5], top: [0.12, 0.25, 0.5], hor: [0.56, 0.57, 0.6], amb: [0.2, 0.25, 0.35], fog: 0.0036, stars: 0, lamp: 0.24, slab: [5, 15, 0.5, 0.7], exp: 0.9 },
   { p: 2, time: 12, sun: [-0.42, 0.82, 0.3], sunC: [2.75, 2.5, 2.1], top: [0.12, 0.3, 0.62], hor: [0.55, 0.67, 0.78], amb: [0.24, 0.3, 0.4], fog: 0.0028, stars: 0, lamp: 0, slab: [27, 38, 0.36, 0.5], exp: 0.86 },
   { p: 3, time: 16.8, sun: [-0.8, 0.27, -0.42], sunC: [3.9, 1.95, 0.85], top: [0.11, 0.17, 0.36], hor: [0.6, 0.42, 0.36], amb: [0.25, 0.27, 0.4], fog: 0.0026, stars: 0, lamp: 0.55, slab: [2, 7, 0.36, 0.3], exp: 1.12 },
-  { p: 4, time: 20.2, sun: [0.5, 0.5, 0.6], sunC: [0.15, 0.21, 0.36], top: [0.008, 0.016, 0.045], hor: [0.035, 0.055, 0.105], amb: [0.02, 0.03, 0.06], fog: 0.003, stars: 1, lamp: 1.15, slab: [3, 11, 0.42, 0.5], exp: 1.5 }
+  { p: 4, time: 20.2, sun: MOON, sunC: [0.15, 0.21, 0.36], top: [0.008, 0.016, 0.045], hor: [0.035, 0.055, 0.105], amb: [0.025, 0.037, 0.07], fog: 0.003, stars: 1, lamp: 1.15, slab: [3, 11, 0.42, 0.5], exp: 1.5 }
 ]
 function sampleDay(p) {
   let i = 0
   while (i < DAY.length - 2 && p > DAY[i + 1].p) i++
   const a = DAY[i], b = DAY[i + 1], f = ease(0, 1, (p - a.p) / (b.p - a.p)), o = {}
+  o.moon = p > 3 ? ease(0.5, 0.9, p - 3) : 0
   for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, j) => mix(v, b[k][j], f)) : mix(a[k], b[k], f)
   if (p > 3) {
     // The sun sets before the moonlight comes up from the other side.
@@ -92,28 +88,6 @@ function sampleDay(p) {
   o.sun = norm(o.sun)
   return o
 }
-function sampleCamera(p) {
-  const K = CAMERA
-  let i = 0
-  while (i < K.length - 2 && p > K[i + 1].p) i++
-  const f = clamp((p - K[i].p) / (K[i + 1].p - K[i].p)), q = [K[Math.max(0, i - 1)], K[i], K[i + 1], K[Math.min(K.length - 1, i + 2)]]
-  const cr = (k) => [0, 1, 2].map((c) => {
-    const [a, b, d, e] = q.map((v) => v[k][c])
-    return 0.5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f)
-  })
-  return { eye: cr('eye'), at: cr('at') }
-}
-
-// Camera positions on wide and narrow screens, so no tree is planted in front of the lens.
-function cameraPath() {
-  const out = []
-  for (let p = 0; p <= 4; p += 0.1) {
-    const { eye, at } = sampleCamera(p)
-    for (const pull of [1, 1.2, 1.42]) out.push(eye.map((v, i) => at[i] + (v - at[i]) * pull))
-  }
-  return out
-}
-
 // ---- diary posts ----
 async function loadPosts() {
   const saved = await fetch(`/assets/posts-${LANG}.json`).then((r) => r.json())
@@ -129,43 +103,16 @@ async function loadPosts() {
   }
 }
 
-function geometry() {
-  const tri = (out, a, b, c, tag, n) => {
-    const m = n || norm(cross(sub(b, a), sub(c, a)))
-    for (const p of [a, b, c]) out.push(...p, tag, ...(Array.isArray(m[0]) ? m[0] : m))
-  }
-  const tree = []
-  const ring = (y, r, k, turn) => { const a = ((k + turn) / 7) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r] }
-  for (const [y0, y1, r, turn] of [[0.35, 1.35, 0.62, 0], [0.95, 1.85, 0.47, 0.5], [1.5, 2.35, 0.3, 0.2]]) {
-    for (let k = 0; k < 7; k++) {
-      const a = ring(y0, r, k, turn), b = ring(y0, r, k + 1, turn), top = [0, y1, 0]
-      for (const p of [top, b, a]) { const o = p === top ? [a[0] + b[0], 1, a[2] + b[2]] : [p[0], 0.35 * r, p[2]]; tree.push(...p, 0, ...norm(o)) }
-    }
-  }
-  for (let k = 0; k < 4; k++) {
-    const c = (i) => [Math.cos(i * Math.PI / 2) * 0.07, Math.sin(i * Math.PI / 2) * 0.07]
-    const [x0, z0] = c(k), [x1, z1] = c(k + 1)
-    tri(tree, [x0, 0, z0], [x0, 0.5, z0], [x1, 0, z1], 1); tri(tree, [x1, 0, z1], [x0, 0.5, z0], [x1, 0.5, z1], 1)
-  }
-  const quad = (o, a, b, c, d, tag) => { tri(o, a, b, c, tag); tri(o, a, c, d, tag) }
-  const box = (o, x0, y0, z0, x1, y1, z1, tag) => {
-    quad(o, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], tag); quad(o, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], tag)
-    quad(o, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], tag); quad(o, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], tag)
-    quad(o, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], tag)
-  }
-  const house = []
-  box(house, -0.5, 0, -0.5, 0.5, 0.75, 0.5, 0)
-  for (const s of [-1, 1]) for (const x of [-0.3, 0, 0.3]) { const z = s * 0.505; const a = [x - 0.09, 0.3, z], b = [x + 0.09, 0.3, z], c = [x + 0.09, 0.55, z], d = [x - 0.09, 0.55, z]; s > 0 ? quad(house, a, b, c, d, 3) : quad(house, b, a, d, c, 3) }
-  quad(house, [-0.62, 0.68, 0.66], [0.62, 0.68, 0.66], [0.62, 1.4, 0], [-0.62, 1.4, 0], 1); quad(house, [0.62, 0.68, -0.66], [-0.62, 0.68, -0.66], [-0.62, 1.4, 0], [0.62, 1.4, 0], 1)
-  tri(house, [0.5, 0.7, 0.5], [0.5, 0.7, -0.5], [0.5, 1.3, 0], 0); tri(house, [-0.5, 0.7, -0.5], [-0.5, 0.7, 0.5], [-0.5, 1.3, 0], 0)
-  const lantern = []
-  box(lantern, -0.22, -0.3, -0.22, 0.22, 0.1, 0.22, 2); box(lantern, -0.09, 0.1, -0.09, 0.09, 0.62, 0.09, 2); box(lantern, -0.17, 0.62, -0.17, 0.17, 0.95, 0.17, 3)
-  for (let k = 0; k < 4; k++) {
-    const q = [[-0.33, -0.33], [0.33, -0.33], [0.33, 0.33], [-0.33, 0.33]], a = q[k], b = q[(k + 1) % 4]
-    tri(lantern, [b[0], 0.95, b[1]], [a[0], 0.95, a[1]], [0, 1.25, 0], 2)
-  }
-  return { tree, house, lantern }
-}
+// ---- trees ----
+// Colors for each species in world.js: leaf range, autumn color and how many wear it, bark, and how far the wind bends it.
+const LEAVES = [
+  { uLeafA: [0.028, 0.062, 0.026], uLeafB: [0.075, 0.105, 0.032], uLeafC: [0.24, 0.115, 0.03], uTurned: 0.13, uBark: [0.07, 0.045, 0.03], uSway: 0.55, wide: 1, tall: 1 },
+  { uLeafA: [0.02, 0.048, 0.028], uLeafB: [0.045, 0.078, 0.034], uLeafC: [0.07, 0.085, 0.03], uTurned: 0.2, uBark: [0.12, 0.06, 0.035], uSway: 0.32, wide: 0.95, tall: 0.92 },
+  { uLeafA: [0.06, 0.095, 0.024], uLeafB: [0.15, 0.145, 0.034], uLeafC: [0.29, 0.13, 0.025], uTurned: 0.3, uBark: [0.13, 0.115, 0.095], uSway: 0.7, wide: 0.98, tall: 0.95 },
+  { uLeafA: [0.1, 0.105, 0.028], uLeafB: [0.21, 0.11, 0.028], uLeafC: [0.26, 0.075, 0.022], uTurned: 0.35, uBark: [0.08, 0.06, 0.045], uSway: 0.9, wide: 1.05, tall: 1.05 },
+  { uLeafA: [0.1, 0.14, 0.035], uLeafB: [0.17, 0.185, 0.05], uLeafC: [0.23, 0.2, 0.05], uTurned: 0.25, uBark: [0.09, 0.07, 0.05], uSway: 1.5, wide: 1.05, tall: 0.95 },
+  { uLeafA: [0.035, 0.07, 0.03], uLeafB: [0.065, 0.1, 0.036], uLeafC: [0.09, 0.1, 0.035], uTurned: 0.2, uBark: [0.27, 0.105, 0.05], uSway: 0.6, wide: 1.05, tall: 1 }
+]
 
 async function start() {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
@@ -177,14 +124,17 @@ async function start() {
     const w = new Worker('/assets/worker.js', { type: 'module' })
     w.onmessage = (e) => { resolve(e.data); w.terminate() }
     w.onerror = (e) => reject(new Error(e.message))
-    w.postMessage({ size: phone ? 512 : 768, trees: phone ? 6000 : 15000, posts: posts.length, subjects: SUBJECTS, clear: cameraPath() })
+    w.postMessage({ size: phone ? 512 : 768, patch: phone ? 240 : 448, trees: phone ? 6000 : 15000, posts: posts.length, subjects: SUBJECTS, clear: cameraPath(),
+      views: [[1, 1.6], [1, 0.46], [2, 1.6], [3, 1.6], [4, 1.6]].map(([p, aspect]) => restingCamera(p, aspect).eye) })
   })
   const { n, h } = world
-  const heightAt = (x, z) => {
-    const gx = clamp((x + HALF) / (2 * HALF) * (n - 1), 0, n - 1.001), gz = clamp((z + HALF) / (2 * HALF) * (n - 1), 0, n - 1.001)
+  const read = (h, n, half, x, z) => {
+    const gx = clamp((x + half) / (2 * half) * (n - 1), 0, n - 1.001), gz = clamp((z + half) / (2 * half) * (n - 1), 0, n - 1.001)
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * n + i
     return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + n] * (1 - u) * v + h[k + n + 1] * u * v
   }
+  const [fieldX, fieldZ] = TERRACE.at, inField = (x, z, inset) => Math.max(Math.abs(x - fieldX), Math.abs(z - fieldZ)) < TERRACE.half - inset
+  const heightAt = (x, z) => (inField(x, z, 0.5) ? read(world.patch.h, world.patch.n, TERRACE.half, x - fieldX, z - fieldZ) : read(h, n, HALF, x, z))
 
   // ---- programs and buffers ----
   function program(vs, fs) {
@@ -205,7 +155,7 @@ async function start() {
     return { p, u }
   }
   const P = {
-    terrain: program(GLSL.terrainVS, GLSL.terrainFS), object: program(GLSL.objectVS, GLSL.objectFS),
+    terrain: program(GLSL.terrainVS, GLSL.terrainFS), field: program(GLSL.terrainVS, GLSL.fieldFS), object: program(GLSL.objectVS, GLSL.objectFS),
     terrainDepth: program(GLSL.terrainVS, GLSL.depthFS), objectDepth: program(GLSL.objectVS, GLSL.depthFS),
     bird: program(GLSL.birdVS, GLSL.birdFS), sky: program(GLSL.quadVS, GLSL.skyFS), cloud: program(GLSL.quadVS, GLSL.cloudFS),
     glow: program(GLSL.glowVS, GLSL.glowFS), down: program(GLSL.quadVS, GLSL.downFS), blur: program(GLSL.quadVS, GLSL.blurFS), grade: program(GLSL.quadVS, GLSL.gradeFS)
@@ -221,6 +171,7 @@ async function start() {
       else if (type === gl.FLOAT_VEC2) gl.uniform2fv(at, v)
       else if (type === gl.FLOAT_VEC3) gl.uniform3fv(at, v)
       else if (type === gl.FLOAT_VEC4) gl.uniform4fv(at, v)
+      else if (type === gl.FLOAT_MAT3) gl.uniformMatrix3fv(at, false, v)
       else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(at, false, v)
       else { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type === gl.SAMPLER_3D ? gl.TEXTURE_3D : gl.TEXTURE_2D, v); gl.uniform1i(at, unit++) }
     }
@@ -237,11 +188,17 @@ async function start() {
     if (mip) gl.generateMipmap(gl.TEXTURE_2D)
     return t
   }
+  const bytes = (size, data) => texture(gl.RGBA8, size, size, gl.RGBA, gl.UNSIGNED_BYTE, data, gl.LINEAR, true)
   const T = {
-    uHeight: texture(gl.R16F, n, n, gl.RED, gl.FLOAT, h),
-    uNormal: texture(gl.RGBA8, n, n, gl.RGBA, gl.UNSIGNED_BYTE, world.normal, gl.LINEAR, true),
-    uMask: texture(gl.RGBA8, n, n, gl.RGBA, gl.UNSIGNED_BYTE, world.mask, gl.LINEAR, true),
-    uPaint: texture(gl.RGBA8, n, n, gl.RGBA, gl.UNSIGNED_BYTE, world.paint, gl.LINEAR, true)
+    uHeight: texture(gl.R16F, n, n, gl.RED, gl.FLOAT, h), uNormal: bytes(n, world.normal), uMask: bytes(n, world.mask),
+    uDrape: bytes(world.drape.n, world.drape.data)
+  }
+  T.uWideMask = T.uMask
+  const { patch } = world
+  const wide = { uGround: T.uHeight, uArea: [0, 0, HALF] }
+  const fine = {
+    uGround: texture(gl.R16F, patch.n, patch.n, gl.RED, gl.FLOAT, patch.h), uArea: [fieldX, fieldZ, TERRACE.half],
+    uNormal: bytes(patch.n, patch.normal), uMask: bytes(patch.n, patch.mask), uPaint: bytes(patch.n, patch.paint), uPlot: bytes(patch.n, patch.plot), uGrid: patch.n
   }
   T.uNoise = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_3D, T.uNoise)
@@ -249,15 +206,25 @@ async function start() {
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 
   const grid = phone ? 384 : 640
-  const index = new Uint32Array((grid - 1) * (grid - 1) * 6)
-  for (let j = 0, k = 0; j < grid - 1; j++) for (let i = 0; i < grid - 1; i++) {
-    const a = j * grid + i
-    index[k++] = a; index[k++] = a + grid; index[k++] = a + 1; index[k++] = a + 1; index[k++] = a + grid; index[k++] = a + grid + 1
+  // A grid of triangles, leaving out the squares that `skip` names.
+  function gridMesh(size, skip) {
+    const index = new Uint32Array((size - 1) * (size - 1) * 6)
+    let k = 0
+    for (let j = 0; j < size - 1; j++) for (let i = 0; i < size - 1; i++) {
+      if (skip?.(i, j)) continue
+      const a = j * size + i
+      index[k++] = a; index[k++] = a + size; index[k++] = a + 1; index[k++] = a + 1; index[k++] = a + size; index[k++] = a + size + 1
+    }
+    const vao = gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index.subarray(0, k), gl.STATIC_DRAW)
+    return { vao, count: k }
   }
-  const terrain = gl.createVertexArray()
-  gl.bindVertexArray(terrain)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW)
+  // The terraces have their own finer mesh, so the wide one leaves a hole there.
+  const side = 2 * HALF / (grid - 1)
+  const terrain = gridMesh(grid, (i, j) => inField(i * side - HALF, j * side - HALF, 0.8) && inField((i + 1) * side - HALF, (j + 1) * side - HALF, 0.8))
+  const field = gridMesh(patch.n)
   const blank = gl.createVertexArray()
 
   function attribute(slot, size, stride, offset, divisor) {
@@ -265,28 +232,54 @@ async function start() {
     gl.vertexAttribPointer(slot, size, gl.FLOAT, false, stride * 4, offset * 4)
     gl.vertexAttribDivisor(slot, divisor)
   }
-  function instanced(mesh, items) {
+  function instanced(mesh, items, usage = gl.STATIC_DRAW) {
     const vao = gl.createVertexArray()
     gl.bindVertexArray(vao)
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW)
     attribute(0, 4, 7, 0, 0); attribute(1, 3, 7, 4, 0)
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(items), gl.STATIC_DRAW)
+    const buffer = gl.createBuffer(), data = new Float32Array(items)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, data, usage)
     attribute(2, 4, 8, 0, 1); attribute(3, 4, 8, 4, 1)
-    return { vao, count: mesh.length / 7, instances: items.length / 8 }
+    return { vao, buffer, data, count: mesh.length / 7, instances: items.length / 8 }
   }
-  const shape = geometry()
-  const treeItems = []
-  for (let i = 0; i < world.trees.length; i += 5) {
-    const [x, y, z, s, r] = world.trees.subarray(i, i + 5)
-    treeItems.push(x, y, z, r * 6.28, s * (0.9 + r * 0.25), s, s * (0.9 + r * 0.25), r)
+  const shape = models()
+  const treeItems = LEAVES.map(() => [])
+  for (let i = 0; i < world.trees.length; i += 6) {
+    const [x, y, z, s, r, kind] = world.trees.subarray(i, i + 6), { wide: w, tall } = LEAVES[kind]
+    treeItems[kind].push(x, y, z, r * 6.28, s * (0.9 + r * 0.25) * w, s * tall, s * (0.9 + r * 0.25) * w, r)
   }
+  const { sacred, life } = world
+  const one = ([x, y, z], turn = 0, size = 1) => [x, y, z, turn, size, size, size, 0]
+  // Still things: the kind for the shader, the mesh, and its own values.
   const O = [
-    [0, instanced(shape.tree, treeItems)],
+    ...shape.trees.map((mesh, i) => [0, instanced(mesh, treeItems[i]), LEAVES[i]]),
     [1, instanced(shape.house, world.houses.flatMap(([x, y, z, a, w, t, d]) => [x, y, z, a, w * 1.25, t * 1.25, d * 1.25, 0]))],
-    [2, instanced(shape.lantern, world.lanterns.flatMap(([x, y, z], i) => [x, y, z, i, 0.95, 0.95, 0.95, 0]))]
+    [2, instanced(shape.lantern, world.lanterns.flatMap(([x, y, z], i) => [x, y, z, i, 0.95, 0.95, 0.95, 0]))],
+    [1, instanced(shape.rock, sacred.rocks.flat())],
+    [1, instanced(shape.torii, one(sacred.torii, sacred.torii[3], 1.05))],
+    [1, instanced(shape.shrine, one(sacred.shrine, 0.35, 1.15))],
+    [1, instanced(shape.sugi, one(sacred.sugi, 0.4))],
+    [1, instanced(shape.crag, one(sacred.crag, 0.3))]
   ]
+  // Moving things: poses are written into the buffer on every frame.
+  const top = sacred.crag
+  const movers = Object.entries(shape.animals).map(([kind, { mesh, pivot }]) => {
+    const list = life.animals.filter((a) => a.kind === kind)
+    const count = kind === 'boat' || kind === 'tengu' ? 1 : list.length
+    return { kind, list, own: { uPivot: pivot }, m: instanced(mesh, new Array(count * 8).fill(0), gl.DYNAMIC_DRAW) }
+  })
+  function move() {
+    for (const { kind, list, m } of movers) {
+      const put = (i, p, y, scale) => m.data.set([p.x, y, p.z, p.yaw, scale, p.pitch, p.look, p.leg || 0], i * 8)
+      if (kind === 'boat') { const p = boatPose(life.boat, clock); put(0, p, p.y, 1.05) }
+      else if (kind === 'tengu') put(0, { x: top[0] + 0.23, z: top[2] - 0.07, yaw: 0.5, pitch: 0.04 * Math.sin(clock * 0.5), look: 0.5 * Math.sin(clock * 0.13) }, top[1] + 3.02, 1.25)
+      else list.forEach((a, i) => { const p = pose(a, clock); put(i, p, kind === 'duck' ? a.from[1] + 0.015 * Math.sin(clock * 1.1 + i) : heightAt(p.x, p.z) - 0.02, a.scale) })
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data)
+    }
+  }
   const glow = gl.createVertexArray()
   gl.bindVertexArray(glow)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -414,6 +407,14 @@ async function start() {
   const near = 1, farPlane = 480
   let shift = small.matches ? [0, 0.3] : [0.24, 0]
 
+  let poleKey = '', poleAt = 0
+  function pole(aspect) {
+    const key = `${aspect.toFixed(3)} ${small.matches}`
+    if (key !== poleKey) { poleKey = key; poleAt = small.matches ? poleHeight(aspect, 0.26, 0.7) : poleHeight(aspect, 0) }
+    return poleAt
+  }
+  const grounded = (mesh) => { gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0) }
+
   function draw(now) {
     const dt = Math.min(0.1, (now - last) / 1000 || 0.016)
     if (last && !calm.matches) adapt(now - last)
@@ -424,22 +425,19 @@ async function start() {
     position = calm.matches ? Math.round(goal) : mix(position, goal, 1 - Math.exp(-dt * 4.5))
     if (Math.abs(position - goal) < 0.0004) position = goal
     resize()
-    const day = sampleDay(position), cam = sampleCamera(position)
+    const aspect = F.w / F.h, portrait = portraitOf(aspect)
+    const day = sampleDay(position), cam = sampleCamera(position, portrait)
     pointer.sx = mix(pointer.sx, pointer.x, 0.04); pointer.sy = mix(pointer.sy, pointer.y, 0.04)
-    const aspect = F.w / F.h
     const intro = calm.matches ? 1 : 1 - Math.pow(1 - clamp((now - born) / 5200), 3)
     const away = sub(cam.eye, cam.at), side = norm(cross([0, 1, 0], away))
-    const portrait = clamp((1.25 - aspect) / 0.8)
-    const pull = 1 + portrait * 0.42
+    const pull = pullOf(portrait)
     const eye = cam.at.map((v, i) => v + away[i] * pull)
     const drift = calm.matches ? 0 : Math.sin(clock * 0.11) * 1.6
     for (let i = 0; i < 3; i++) eye[i] += side[i] * (pointer.sx * 1.8 + drift + (1 - intro) * 16)
     eye[1] += -pointer.sy * 0.9 + (1 - intro) * 12
     eye[1] = Math.max(eye[1], heightAt(eye[0], eye[2]) + 3.2)
-    const fov = 2.75, chapterShift = position < 0.5 ? ease(0.05, 0.5, position) : 1
-    const proj = new Float32Array([fov / aspect, 0, 0, 0, 0, fov, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0])
-    if (aspect > 1.3) proj[0] = Math.min(proj[0], 1.9)
-    proj[5] = proj[0] * aspect
+    const chapterShift = position < 0.5 ? ease(0.05, 0.5, position) : 1, [sx, sy] = lensScale(cam.lens, aspect)
+    const proj = new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0])
     shift = small.matches ? [0, 0.26 * chapterShift] : [0.22 * chapterShift, 0]
     proj[8] = -shift[0]; proj[9] = -shift[1]
     proj[10] = -(farPlane + near) / (farPlane - near); proj[14] = -2 * farPlane * near / (farPlane - near)
@@ -451,8 +449,8 @@ async function start() {
     lp[14] = -1
     const sv = mul(lp, lv)
     const U = {
-      ...T, uVP: vp, uInv: inv, uShadowVP: sv, uCam: eye, uSun: day.sun, uSunC: day.sunC, uTop: day.top, uHor: day.hor, uAmb: day.amb,
-      uTime: clock, uFog: day.fog, uStars: day.stars, uLamp: day.lamp, uHalf: HALF, uGrid: grid, uShadow: shadowTex, uDepth: F.depth,
+      ...T, ...wide, uVP: vp, uInv: inv, uShadowVP: sv, uCam: eye, uSun: day.sun, uSunC: day.sunC, uTop: day.top, uHor: day.hor, uAmb: day.amb,
+      uTime: clock, uFog: day.fog, uStars: day.stars, uLamp: day.lamp, uMoon: day.moon, uSky: skyMatrix(pole(aspect), clock), uHalf: HALF, uGrid: grid, uShadow: shadowTex, uDepth: F.depth,
       uSlab: day.slab, uSteps: phone ? 26 : 40, uFrame: 0, uRes: [F.w, F.h], uNear: near, uFar: farPlane, uHot: position > 0.6 && position < 1.4 ? chosen : -1
     }
 
@@ -462,13 +460,15 @@ async function start() {
       shadowKey = key
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT)
       const D = { ...U, uVP: sv, uShadow: undefined, uDepth: undefined }
-      use(P.terrainDepth, D); gl.bindVertexArray(terrain); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0)
-      for (const [kind, m] of O) { use(P.objectDepth, { ...D, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+      use(P.terrainDepth, D); grounded(terrain); use(P.terrainDepth, { ...D, ...fine }); grounded(field)
+      for (const [kind, m, own] of O) { use(P.objectDepth, { ...D, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.ms); gl.viewport(0, 0, F.w, F.h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    use(P.terrain, U); gl.bindVertexArray(terrain); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0)
-    for (const [kind, m] of O) { use(P.object, { ...U, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+    use(P.terrain, U); grounded(terrain); use(P.field, { ...U, ...fine }); grounded(field)
+    for (const [kind, m, own] of O) { use(P.object, { ...U, ...own, uKind: kind }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
+    move()
+    for (const { own, m } of movers) { use(P.object, { ...U, ...own, uKind: 3 }); gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances) }
     if (position < 3.6) { use(P.bird, U); gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 6 * 26) }
     gl.depthFunc(gl.LEQUAL); use(P.sky, U); quad(); gl.depthFunc(gl.LESS)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.resolve)
@@ -494,7 +494,8 @@ async function start() {
     quad()
 
     place(vp, eye, day)
-    if (++frame === 2) root.classList.add('ready')
+    // A still scene draws only once, so it is ready at once.
+    if (++frame === (calm.matches ? 1 : 2)) root.classList.add('ready')
   }
 
   function place(vp, eye, day) {
